@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0c12">
+  <title>Comut — Partagez vos médias</title>
+  <meta name="description" content="Comut permet de partager photos, vidéos et musiques dans des groupes privés, sur tous vos écrans.">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/tokens.css?v=5">
+  <link rel="stylesheet" href="css/ui.css?v=5">
+  <link rel="stylesheet" href="css/screens.css?v=5">
+  <link rel="stylesheet" href="css/screens2.css?v=5">
+  <link rel="stylesheet" href="css/v1.css?v=6">
+</head>
+<body>
+<div class="stage">
+  <!-- Panneau de démo (bureau uniquement) -->
+  <aside class="demo-panel">
+    <div class="dp-brand">
+      <span class="logo sm"><svg viewBox="0 0 24 24"><path d="M8.6 5.6v12.8a1.2 1.2 0 0 0 1.84 1.02l10.2-6.4a1.2 1.2 0 0 0 0-2.04L10.44 4.58A1.2 1.2 0 0 0 8.6 5.6z"/></svg></span>
+      <div><b>Comut</b><small>Aperçu interactif · v1.0</small></div>
+    </div>
+    <p class="dp-text">Prototype cliquable du site. Explorez les écrans, changez de thème et de langue.</p>
+    <div class="dp-section"><span>Découverte</span>
+      <button data-jump="onb-lang">Choix de la langue</button>
+      <button data-jump="tuto">Tutoriel</button>
+      <button data-jump="auth">Connexion / Inscription</button>
+      <button data-jump="group">Groupes</button>
+    </div>
+    <div class="dp-section"><span>Application</span>
+      <button data-jump="media">Onglet Médias</button>
+      <button data-jump="shorts">Onglet Shorts</button>
+      <button data-jump="music">Onglet Musique</button>
+      <button data-jump="account">Onglet Compte</button>
+    </div>
+    <div class="dp-section"><span>Écrans clés</span>
+      <button data-jump="themes">Thèmes</button>
+      <button data-jump="owner">Panneau owner</button>
+      <button data-jump="upload">Publier un média</button>
+      <button data-jump="viewer">Lecteur de média</button>
+      <button data-jump="comments">Commentaires</button>
+      <button data-jump="profile">Modifier le profil</button>
+    </div>
+    <button class="dp-reset" id="demoReset">↺ Réinitialiser la démo</button>
+  </aside>
+
+  <div class="device">
+    <div class="screen" id="app" data-theme="light">
+      <div class="statusbar">
+        <span>9:41</span>
+        <span class="sb-icos">
+          <svg viewBox="0 0 18 12" class="sb-ic"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="4.5" y="5.5" width="3" height="6.5" rx="1"/><rect x="9" y="3" width="3" height="9" rx="1"/><rect x="13.5" y="0.5" width="3" height="11.5" rx="1"/></svg>
+          <svg viewBox="0 0 16 12" class="sb-ic"><path d="M8 11.2 5.7 8.6a3.4 3.4 0 0 1 4.6 0L8 11.2z"/><path d="M2.9 5.6a7.6 7.6 0 0 1 10.2 0l-1.6 1.7a5.3 5.3 0 0 0-7 0L2.9 5.6z"/><path d="M.6 3a11 11 0 0 1 14.8 0l-1.6 1.7a8.6 8.6 0 0 0-11.6 0L.6 3z"/></svg>
+          <svg viewBox="0 0 26 12" class="sb-ic bat"><rect x="0.5" y="0.5" width="22" height="11" rx="3.2" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".55"/><rect x="2.5" y="2.5" width="15" height="7" rx="1.8"/><path d="M24 4.2v3.6a2 2 0 0 0 0-3.6z" opacity=".55"/></svg>
+        </span>
+      </div>
+
+      <!-- ================= ONBOARDING ================= -->
+      <section class="view active" id="view-onboarding">
+        <div class="onb-step active" data-step="lang">
+          <div class="lockup">
+            <span class="logo lg"><svg viewBox="0 0 24 24"><path d="M8.6 5.6v12.8a1.2 1.2 0 0 0 1.84 1.02l10.2-6.4a1.2 1.2 0 0 0 0-2.04L10.44 4.58A1.2 1.2 0 0 0 8.6 5.6z"/></svg></span>
+            <h1 class="wordmark">Comut</h1>
+            <p class="tagline" data-i18n="brand.tagline">Partagez vos médias, entre vous.</p>
+          </div>
+          <div class="onb-head">
+            <h2 data-i18n="lang.title">Choisissez votre langue</h2>
+            <p class="muted" data-i18n="lang.sub">Vous pourrez la changer à tout moment dans les paramètres.</p>
+          </div>
+          <div class="lang-list" id="langList">
+            <button class="lang-card" data-lang="fr"><span class="flag f-fr"></span><span class="lang-name">Français</span><span class="lang-tag" data-i18n="lang.default">Par défaut</span><span class="check"><svg viewBox="0 0 24 24" class="ic"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span></button>
+            <button class="lang-card" data-lang="en"><span class="flag f-en"></span><span class="lang-name">English</span><span class="check"><svg viewBox="0 0 24 24" class="ic"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span></button>
+            <button class="lang-card" data-lang="es"><span class="flag f-es"></span><span class="lang-name">Español</span><span class="check"><svg viewBox="0 0 24 24" class="ic"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span></button>
+            <button class="lang-card" data-lang="de"><span class="flag f-de"></span><span class="lang-name">Deutsch</span><span class="check"><svg viewBox="0 0 24 24" class="ic"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span></button>
+            <div class="lang-card disabled"><span class="flag">🌍</span><span class="lang-name" data-i18n="lang.more">Autres langues</span><span class="lang-tag" data-i18n="lang.soon">En cours de développement</span></div>
+          </div>
+          <div class="spacer"></div>
+          <button class="btn btn-primary btn-block" id="langContinue"><span data-i18n="common.continue">Continuer</span><svg viewBox="0 0 24 24" class="ic"><path d="m9 5 7 7-7 7"/></svg></button>
+          <button class="link-btn" id="skipToDemo" data-i18n="demo.skip">Voir la démo directement</button>
+        </div>
+
+        <div class="onb-step" data-step="tuto">
+          <div class="tuto-top"><span class="logo sm"><svg viewBox="0 0 24 24"><path d="M8.6 5.6v12.8a1.2 1.2 0 0 0 1.84 1.02l10.2-6.4a1.2 1.2 0 0 0 0-2.04L10.44 4.58A1.2 1.2 0 0 0 8.6 5.6z"/></svg></span><button class="link-btn" id="tutoSkip" data-i18n="common.skip">Passer</button></div>
+          <div class="tuto-art" id="tutoArt"></div>
+          <div class="tuto-dots" id="tutoDots"></div>
+          <div class="onb-head center"><h2 id="tutoTitle"></h2><p class="muted" id="tutoText"></p></div>
+          <div class="spacer"></div>
+          <button class="btn btn-primary btn-block" id="tutoNext"><span id="tutoNextLabel"></span><svg viewBox="0 0 24 24" class="ic"><path d="m9 5 7 7-7 7"/></svg></button>
+        </div>
+
+        <div class="onb-step" data-step="auth">
+          <div class="lockup mini"><span class="logo md"><svg viewBox="0 0 24 24"><path d="M8.6 5.6v12.8a1.2 1.2 0 0 0 1.84 1.02l10.2-6.4a1.2 1.2 0 0 0 0-2.04L10.44 4.58A1.2 1.2 0 0 0 8.6 5.6z"/></svg></span></div>
+          <div class="seg" id="authSeg">
+            <button class="active" data-auth="login" data-i18n="auth.login">Se connecter</button>
+            <button data-auth="signup" data-i18n="auth.signup">Créer un compte</button>
+          </div>
+          <div class="onb-head left">
+            <h2 id="authTitle"></h2>
+            <p class="muted" id="authSub"></p>
+          </div>
+          <label class="field"><span data-i18n="auth.pseudo">Pseudo</span><input id="authPseudo" type="text" autocomplete="username" maxlength="24" data-i18n-ph="auth.pseudoPh" placeholder="Votre pseudo"></label>
+          <label class="field"><span data-i18n="auth.password">Mot de passe</span>
+            <div class="input-wrap"><input id="authPass" type="password" autocomplete="current-password" data-i18n-ph="auth.passwordPh" placeholder="Votre mot de passe"><button type="button" class="eye" id="eyePass" aria-label="Afficher / masquer">👁</button></div>
+          </label>
+          <label class="field" id="authConfirmField" hidden><span data-i18n="auth.confirm">Confirmer le mot de passe</span><input id="authPass2" type="password" autocomplete="new-password" data-i18n-ph="auth.confirmPh" placeholder="Retapez votre mot de passe"></label>
+          <div class="captcha-box">
+            <div class="captcha-top"><span class="captcha-shield">🛡️</span><div><b data-i18n="auth.captcha">Vérification anti-robot</b><small data-i18n="auth.captchaSub">Maintenez le bouton pour prouver que vous êtes humain.</small></div></div>
+            <button type="button" class="captcha-btn" id="captchaBtn"><span class="captcha-fill"></span><span class="captcha-ico" id="captchaIco">👆</span><span class="captcha-label" id="captchaLabel" data-i18n="auth.hold">Maintenez pour vérifier</span></button>
+          </div>
+          <div class="spacer"></div>
+          <button class="btn btn-primary btn-block" id="authSubmit"><span id="authSubmitLabel">Se connecter</span></button>
+          <button class="link-btn" id="forgotBtn" data-i18n="auth.forgot">Mot de passe oublié ?</button>
+        </div>
+      </section>
+
+      <!-- ================= GROUPES ================= -->
+      <section class="view" id="view-group">
+        <div class="group-step active" data-gstep="choose">
+          <div class="group-top">
+            <span class="logo md"><svg viewBox="0 0 24 24"><path d="M8.6 5.6v12.8a1.2 1.2 0 0 0 1.84 1.02l10.2-6.4a1.2 1.2 0 0 0 0-2.04L10.44 4.58A1.2 1.2 0 0 0 8.6 5.6z"/></svg></span>
+            <button class="chip-account"><span class="avatar sm g4">😎</span><span id="groupAccountName">Chevalier577</span></button>
+          </div>
+          <div class="onb-head left"><h2 data-i18n="group.title">Vos groupes</h2><p class="muted" data-i18n="group.sub">Créez un groupe ou rejoignez-en un avec son code.</p></div>
+          <button class="choice-card" data-goto="create">
+            <span class="choice-ico c-primary"><svg viewBox="0 0 24 24" class="ic"><path d="M12 5v14M5 12h14"/></svg></span>
+            <span class="choice-txt"><b data-i18n="group.create">Créer un groupe</b><small data-i18n="group.createDesc">Vous en devenez l'owner : vous gérez tout.</small></span>
+            <svg viewBox="0 0 24 24" class="ic"><path d="m9 5 7 7-7 7"/></svg>
+          </button>
+          <button class="choice-card" data-goto="join">
+            <span class="choice-ico c-pink"><svg viewBox="0 0 24 24" class="ic"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3.2-3.2a4.5 4.5 0 0 0-6.4-6.4L11.6 6"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3.2 3.2a4.5 4.5 0 0 0 6.4 6.4l1.6-1.6"/></svg></span>
+            <span class="choice-txt"><b data-i18n="group.join">Rejoindre un groupe</b><small data-i18n="group.joinDesc">Entrez le code à 9 caractères partagé par un admin.</small></span>
+            <svg viewBox="0 0 24 24" class="ic"><path d="m9 5 7 7-7 7"/></svg>
+          </button>
+          <div class="spacer"></div>
+          <p class="fineprint"><span data-i18n="group.connectedAs">Connecté en tant que</span> <b id="groupConnectedName">Chevalier577</b></p>
+          <button class="link-btn" id="switchAccountBtn" data-i18n="group.switchAccount">Changer de compte</button>
+        </div>
+
+        <div class="group-step" data-gstep="create">
+          <div class="sub-top"><button class="icon-btn" data-gback aria-label="Retour"><svg viewBox="0 0 24 24" class="ic"><path d="m15 5-7 7 7 7"/></svg></button><h2 data-i18n="group.create">Créer un groupe</h2></div>
+          <label class="field"><span data-i18n="group.nameLabel">Nom du groupe</span><input id="groupNameInput" maxlength="28" data-i18n-ph="group.namePh" placeholder="Ex. Les Copains"></label>
+          <div class="field"><span data-i18n="group.iconLabel">Choisissez un emoji</span><div class="emoji-pick" id="groupEmojiPick"></div></div>
+          <div class="spacer"></div>
+          <button class="btn btn-primary btn-block" id="createGroupBtn" data-i18n="group.createBtn">Créer mon groupe</button>
+        </div>
+
+        <div class="group-step" data-gstep="join">
+          <div class="sub-top"><button class="icon-btn" data-gback aria-label="Retour"><svg viewBox="0 0 24 24" class="ic"><path d="m15 5-7 7 7 7"/></svg></button><h2 data-i18n="group.join">Rejoindre un groupe</h2></div>
+          <label class="field"><span data-i18n="group.codeLabel">Code du groupe</span><input id="groupCodeInput" class="code-input" maxlength="10" autocomplete="off" spellcheck="false" data-i18n-ph="group.codePh" placeholder="XXXX-XXXXX"></label>
+          <p class="hint" data-i18n="group.codeHint">Le code contient 9 caractères, ex. AT5D-T75H0.</p>
+          <p class="hint demo-hint" data-i18n="group.demoHint">Astuce démo : essayez le code AT5D-T75H0.</p>
+          <div class="spacer"></div>
+          <button class="btn btn-primary btn-block" id="joinGroupBtn" data-i18n="group.joinBtn">Rejoindre</button>
+        </div>
+
+        <div class="group-step" data-gstep="pending">
+          <div class="pending-wrap">
+            <span class="pending-ico">⏳</span>
+            <h2 data-i18n="group.pendingTitle">Demande envoyée !</h2>
+            <p class="muted" id="pendingText"></p>
+            <div class="pending-bar"><span></span></div>
+            <span class="pending-status" data-i18n="group.pendingStatus">En attente d'approbation…</span>
+          </div>
+          <div class="spacer"></div>
+          <button class="btn btn-primary btn-block" id="demoApproveBtn" data-i18n="group.demoApprove">Approuver (démo)</button>
+          <button class="btn btn-ghost btn-block" id="cancelPendingBtn" data-i18n="group.pendingCancel">Annuler la demande</button>
+        </div>
+      </section>
+
+      <!-- ================= APPLICATION ================= -->
+      <section class="view" id="view-main">
+        <header class="topbar" id="topbar">
+          <button class="group-chip" id="groupChip">
+            <span class="avatar md g2" id="topGroupEmoji">🏕️</span>
+            <span class="group-chip-txt"><b id="topGroupName">Les Copains</b><small id="topRoleBadge" class="role-badge owner">Owner</small></span>
+            <svg viewBox="0 0 24 24" class="ic"><path d="m5 9 7 7 7-7"/></svg>
+          </button>
+          <div class="top-actions">
+            <button class="icon-btn" id="topBell" aria-label="Notifications"><svg viewBox="0 0 24 24" class="ic"><path d="M18 9a6 6 0 1 0-12 0c0 6-2.5 6.5-2.5 8h17C20.5 15.5 18 15 18 9z"/><path d="M10 20.5h4"/></svg><span class="dot"></span></button>
+            <button class="avatar-btn" id="topAvatarBtn" aria-label="Compte"><span class="avatar sm g4" id="topAvatar">😎</span></button>
+          </div>
+        </header>
+
+        <main class="pages">
+          <section class="page active" id="page-media">
+            <div class="page-head"><div><h1 data-i18n="media.title">Médias</h1><p class="sub" data-i18n="media.sub">Les moments partagés par le groupe</p></div><span class="count-pill" id="mediaCount">12</span></div>
+            <div class="searchbar"><svg viewBox="0 0 24 24" class="ic"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input id="mediaSearch" data-i18n-ph="media.searchPh" placeholder="Rechercher un média…"></div>
+            <div class="chips" id="mediaChips">
+              <button class="chip active" data-filter="all" data-i18n="media.all">Tout</button>
+              <button class="chip" data-filter="photo" data-i18n="media.photos">Photos</button>
+              <button class="chip" data-filter="video" data-i18n="media.videos">Vidéos</button>
+              <button class="chip chip-fav" data-filter="fav"><svg viewBox="0 0 24 24" class="ic"><path d="m12 3 2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 17l-5.4 2.8 1.1-6.1L3.2 9.4l6.1-.8z"/></svg><span data-i18n="fav.chip">Favoris</span></button>
+              <button class="chip" data-filter="popular" data-i18n="media.popular">Populaires</button>
+            </div>
+            <div id="pinnedBar"></div>
+            <div class="masonry" id="mediaGrid"></div>
+          </section>
+
+          <section class="page" id="page-shorts">
+            <div class="shorts-feed" id="shortsFeed"></div>
+            <div class="shorts-top"><span class="shorts-pill"><svg viewBox="0 0 24 24" class="ic"><path d="M13 2.5 5 13.5h6l-1 8 8-11h-6l1-8z"/></svg>Shorts</span><span class="shorts-hint" data-i18n="shorts.swipe">Glissez pour défiler</span></div>
+            <div class="shorts-guide" data-i18n="shorts.gestures">Touchez : pause · Double-tap : j'aime · Maintenez : ×2</div>
+          </section>
+
+          <section class="page" id="page-music">
+            <div class="music-scroll" id="musicScroll">
+              <div class="page-head"><div><h1 data-i18n="music.title">Musique</h1><p class="sub" data-i18n="music.sub">La bande-son du groupe</p></div>
+                <div class="music-head-actions">
+                  <button class="music-random-btn" id="musicRandomBtn" data-i18n-title="music.random" data-i18n-aria="music.random" title="Aléatoire" aria-label="Aléatoire"><svg viewBox="0 0 24 24" class="ic"><path d="M3 7h3.3c4.8 0 5.6 10 10.2 10H21"/><path d="m18 14 3 3-3 3"/><path d="M3 17h3.3c1.5 0 2.5-.9 3.4-2.1"/><path d="M14 7c.9 0 1.8.1 2.5.2H21"/><path d="m18 4 3 3-3 3"/></svg></button>
+                  <button class="btn-playall" id="playAllBtn"><svg viewBox="0 0 24 24" class="ic fill"><path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l11.02-6.86a1 1 0 0 0 0-1.7L9.52 4.29A1 1 0 0 0 8 5.14z"/></svg><span data-i18n="music.playAll">Tout lire</span></button>
+                </div>
+              </div>
+              <div id="musicFeatured"></div>
+              <div class="section-label"><span data-i18n="music.allTracks">Tous les titres</span><span class="count-pill" id="tracksCount"></span></div>
+              <div class="track-list" id="trackList"></div>
+            </div>
+            <div class="miniplayer" id="miniplayer"></div>
+          </section>
+
+          <section class="page" id="page-account">
+            <div class="page-head"><div><h1 data-i18n="nav.account">Compte</h1><p class="sub" data-i18n="account.sub">Votre profil et vos préférences</p></div></div>
+            <div id="accountContent"></div>
+          </section>
+        </main>
+
+        <button class="fab" id="fabUpload" aria-label="Publier"><svg viewBox="0 0 24 24" class="ic"><path d="M12 5v14M5 12h14"/></svg></button>
+
+        <nav class="bottomnav" id="bottomnav">
+          <button class="nav-item active" data-tab="media"><span class="nav-ico"><svg viewBox="0 0 24 24" class="ic"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg></span><span class="nav-lbl" data-i18n="nav.media">Médias</span></button>
+          <button class="nav-item" data-tab="shorts"><span class="nav-ico"><svg viewBox="0 0 24 24" class="ic"><path d="M13 2.5 5 13.5h6l-1 8 8-11h-6l1-8z"/></svg></span><span class="nav-lbl" data-i18n="nav.shorts">Shorts</span></button>
+          <button class="nav-item" data-tab="music"><span class="nav-ico"><svg viewBox="0 0 24 24" class="ic"><path d="M9 18V5.5l10.5-2V16"/><circle cx="6.5" cy="18" r="2.6"/><circle cx="17" cy="16" r="2.6"/></svg></span><span class="nav-lbl" data-i18n="nav.music">Musique</span></button>
+          <button class="nav-item" data-tab="account"><span class="nav-ico"><svg viewBox="0 0 24 24" class="ic"><circle cx="12" cy="8" r="3.8"/><path d="M4.8 20c1.2-3.5 3.9-5.3 7.2-5.3s6 1.8 7.2 5.3"/></svg></span><span class="nav-lbl" data-i18n="nav.account">Compte</span></button>
+        </nav>
+      </section>
+
+      <!-- ================= OVERLAYS ================= -->
+      <div class="backdrop" id="backdrop"></div>
+
+      <section class="overlay" id="ov-themes">
+        <header class="ov-head"><button class="icon-btn" data-close-overlay aria-label="Retour"><svg viewBox="0 0 24 24" class="ic"><path d="m15 5-7 7 7 7"/></svg></button><div><h2 data-i18n="themes.title">Thèmes</h2><small data-i18n="themes.sub">Choisissez votre ambiance</small></div></header>
+        <div class="ov-body" id="themesBody"></div>
+      </section>
+
+      <section class="overlay" id="ov-owner">
+        <header class="ov-head"><button class="icon-btn" data-close-overlay aria-label="Retour"><svg viewBox="0 0 24 24" class="ic"><path d="m15 5-7 7 7 7"/></svg></button><div><h2 data-i18n="owner.title">Panneau owner</h2><small id="ownerSub"></small></div></header>
+        <div class="ov-body" id="ownerBody"></div>
+      </section>
+
+      <section class="overlay up viewer" id="ov-viewer">
+        <header class="ov-head"><button class="icon-btn" data-close-overlay aria-label="Retour"><svg viewBox="0 0 24 24" class="ic"><path d="m15 5-7 7 7 7"/></svg></button><div><h2 id="viewerKind"></h2></div><button class="icon-btn" id="viewerDownload" aria-label="Télécharger"><svg viewBox="0 0 24 24" class="ic"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19.5h14"/></svg></button></header>
+        <div class="ov-body" id="viewerBody"></div>
+      </section>
+
+      <section class="overlay" id="ov-tuto">
+        <header class="ov-head"><button class="icon-btn" data-close-overlay aria-label="Retour"><svg viewBox="0 0 24 24" class="ic"><path d="m15 5-7 7 7 7"/></svg></button><div><h2 data-i18n="account.tutorial">Revoir le tutoriel</h2></div></header>
+        <div class="ov-body" id="tutoOvBody"></div>
+      </section>
+
+      <!-- Sheets (contenus générés par JS) -->
+      <section class="sheet" id="sheet-group"></section>
+      <section class="sheet" id="sheet-upload"></section>
+      <section class="sheet" id="sheet-comments"></section>
+      <section class="sheet" id="sheet-profile"></section>
+      <section class="sheet" id="sheet-lang"></section>
+      <section class="sheet" id="sheet-labs"></section>
+      <section class="sheet" id="sheet-about"></section>
+      <section class="sheet" id="sheet-admin"></section>
+      <section class="sheet" id="sheet-pintext"></section>
+
+      <div class="toast-wrap" id="toastWrap"></div>
+    </div>
+  </div>
+</div>
+
+<script src="js/i18n-fr.js?v=6"></script>
+<script src="js/i18n-en.js?v=6"></script>
+<script src="js/i18n-es.js?v=6"></script>
+<script src="js/i18n-de.js?v=6"></script>
+<script src="js/core.js?v=6"></script>
+<script src="js/zip.js?v=5"></script>
+<script src="js/render.js?v=8"></script>
+<script src="js/owner.js?v=5"></script>
+<script src="js/main.js?v=6"></script>
+</body>
+</html>

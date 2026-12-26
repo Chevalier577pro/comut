@@ -1,0 +1,10 @@
+# Dépendances & données locales du backend
+node_modules/
+server/data/
+server/.env
+*.log
+
+# Divers
+.DS_Store
+Thumbs.db
+.opencode/
