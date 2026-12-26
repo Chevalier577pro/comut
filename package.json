@@ -2,11 +2,12 @@
   "name": "comut",
   "version": "1.1.0",
   "private": true,
-  "description": "Comut — partage privé de photos, vidéos et musiques. Prototype statique (GitHub Pages) + backend Node.js sans dépendance.",
+  "description": "Comut — partage privé de photos, vidéos et musiques. Front statique (GitHub Pages) + backend Node.js sans dépendance (stockage disque ou Telegram).",
   "scripts": {
     "start": "node server/index.js",
     "dev": "node server/index.js",
-    "test": "node tests/api.test.js"
+    "test": "node tests/api.test.js",
+    "telegram:check": "node server/telegram-check.js"
   },
   "engines": {
     "node": ">=18"

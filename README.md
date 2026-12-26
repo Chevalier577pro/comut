@@ -6,6 +6,7 @@ Deux modes de fonctionnement :
 
 - **Mode démo** (par défaut sans backend) : tout est simulé dans le navigateur (`localStorage`), aucune donnée ne quitte l'appareil.
 - **Mode cloud** (backend Node.js fourni dans `server/`) : comptes, groupes, médias, commentaires, likes, favoris, réglages owner et photos de profil sont réellement stockés et servis par le serveur. Le front bascule automatiquement en mode cloud quand il est servi par le backend, ou via `js/config.js` / `?api=`.
+- Les **fichiers médias** du mode cloud sont stockés soit sur le **disque du serveur** (défaut), soit dans un **canal Telegram privé** via l'API Bot (`STORAGE=telegram`).
 
 ## Ouvrir le prototype
 
@@ -17,19 +18,14 @@ Astuce : on peut aussi ouvrir un écran précis avec l'ancre : `#onb-lang`, `#tu
 ## Ce qui est simulé
 
 - **Onboarding** : choix de la langue (FR par défaut, EN, ES, DE), tutoriel en 4 étapes animées (transition directionnelle à chaque « Suivant », retour possible, mention de l'installation depuis Compte), connexion / inscription avec vérification anti-robot (maintenir le bouton jusqu'au bout, ~1 s).
-- **Groupes** : créer un groupe (on devient owner), en rejoindre un avec un code à 9 caractères (`AT5D-T75H0` pour « Les Copains »), écran d'attente puis approbation démo. La carte de groupe du Compte affiche le rôle, le nombre de membres et le code complet, avec « Gérer », « Copier » (copie le code sans changer de groupe actif) et « Ouvrir » (bouton plein) pour le groupe inactif.
-- **Application** : 4 onglets avec transitions animées et contenus en cascade.
-  - **Médias** : recherche, filtres (Tout, Photos, Vidéos, **Favoris**, Populaires), grille ; message épinglé en haut (1 seul, owner ou admin autorisé), médias épinglés remontés en premier avec pastille ; avatars photo pris en charge. Chaque média porte une **étoile Favori** (elle passe en or) ; la puce « Favoris » filtre les médias aimés (les plus récents en premier) avec un état vide dédié.
-  - **Shorts** : défilement vertical ; **tap simple = pause / reprise**, **double-tap = j'aime + cœur animé**, **appui long = lecture ×2 tant que le doigt reste posé, retour à ×1 au relâchement** ; commentaires, partage selon l'owner, **étoile Favori** dans la colonne d'actions. Plus de bouton ×2.
-  - **Musique** : bouton **Aléatoire** (icône) à côté de « Tout lire », **étoile Favori** sur chaque piste, lecteur docké au-dessus de la barre de navigation (la liste défile indépendamment).
-  - **Compte** : profil (emoji **ou photo importée**, recadrée en carré ~288 px, 5 Mo max), bio, statut, groupes, réglages (apparence, langue, membres, publication, notifications, tutoriel, expérimental, à propos, déconnexion). **L'installation de l'application se trouve ici** (plus dans Expérimental).
-- **Panneau owner** : demandes, membres (admin, sourdine, exclusion), permissions des admins (membres / médias / groupe), réglages : code, partage des Shorts, commentaires, approbation, **téléchargement autorisé (oui par défaut)**. Quand le téléchargement est désactivé, le bouton du lecteur reste visible mais grisé et refuse l'action avec un message.
-- **Publication** : onglets Photo / Vidéo / Musique / **ZIP** ; la ligne « Formats acceptés » suit le type sélectionné (JPG, PNG, GIF, WEBP · MP4, WEBM, MOV · MP3, WAV, OGG).
-  - **ZIP** : l'archive est lue dans le navigateur (sans librairie), analysée puis triée automatiquement (photos, vidéos, musiques) ; les fichiers incompatibles et les fichiers système (`__MACOSX`, `.DS_Store`, `Thumbs.db`, `._*`) sont ignorés et listés ; **une confirmation est toujours demandée** avant l'envoi (rapport : compteurs, titres détectés, fichiers ignorés). Une archive de démo est fournie (1 photo, 2 vidéos, 4 musiques, 2 fichiers ignorés).
-- **Épinglage et favoris** : médias (grille ou lecteur) et commentaires (feuille commentaires) épinglables par l'owner et les admins ayant la permission « médias » ; les éléments épinglés passent en premier. Un seul message texte épinglé par groupe, affiché en haut de l'onglet Médias. Dans le lecteur, les boutons « Favori » et « Épingler le média » sont alignés dans une rangée d'outils sous la description. Le favori est un état de démo par média (comme les likes), stocké localement.
-- **Thèmes** : 9 thèmes (Clair par défaut) + thème sombre automatique en mode économie de batterie (simulable dans l'onglet Thèmes ou via la batterie réelle si le navigateur l'expose), forçage manuel du sombre.
+- **Groupes** : créer un groupe (on devient owner), en rejoindre un avec un code à 9 caractères (`AT5D-T75H0` pour « Les Copains »), écran d'attente puis approbation démo. La carte de groupe du Compte affiche le rôle, le nombre de membres, le code d'invitation et un bouton copier.
+- **Médias** : grille de cartes par type (photo, vidéo, musique), formats adaptés (photo 4:5 / paysage, vidéo 16:9, musique avec pochette), likes, favoris, partages, commentaires, épingles (médias, commentaires, message texte du groupe), téléchargement simulé.
+- **Shorts** : feed vertical, tap = pause, double-tap = j'aime avec burst de cœurs, appui long = ×2, lecteur docké pour la musique.
+- **Upload** : formulaire avec type, titre, description, fichier ; lecture réelle des archives ZIP dans le navigateur (tri automatique photo / vidéo / musique / ignoré, confirmation obligatoire avant publication).
+- **Compte** : profil (pseudo, emoji + couleur ou photo, bio, statut), thèmes (9 thèmes + sombre auto), installation PWA, déconnexion.
+- **Panneau owner** : demandes d'adhésion, membres (promouvoir admin, permissions `members` / `media` / `group`, sourdine, exclusion), réglages du groupe (partage des Shorts, téléchargement, commentaires, approbation des nouveaux membres), code d'invitation (régénération), suppression du groupe.
 - **Expérimental / avancé** : économie de données, cache hors-ligne, réduction des animations, vider le cache, infos Telegram, diagnostic.
-- **Stockage** : en mode démo, le concept prévoit Telegram (gratuit, illimité, 2 Go/fichier) — aucune donnée n'est réellement envoyée. En mode cloud, les fichiers sont stockés sur votre propre serveur Comut (disque local ou volume persistant de l'hébergeur).
+- **Stockage** : en mode démo, le concept prévoit Telegram (gratuit, illimité, 2 Go/fichier) — aucune donnée n'est réellement envoyée. En mode cloud, les fichiers sont stockés sur votre serveur Comut (disque ou canal Telegram privé).
 
 L'état de la démo est conservé dans le `localStorage` (clé `comut-demo-v1`) ; le bouton « Réinitialiser la démo » remet tout à zéro. La photo de profil est stockée localement sous forme de data URL.
 
@@ -39,12 +35,46 @@ Quand le backend est détecté, le bandeau « démo » et le panneau « Aperçu 
 
 - **Comptes** : inscription / connexion (pseudo 3–24 caractères, mot de passe ≥ 8 caractères haché avec scrypt), session par jeton `Bearer` stocké à part (`localStorage.comut-cloud-token`), déconnexion, session expirée → retour à l'écran de connexion.
 - **Groupes** : création (code `XXXX-XXXXX`), rejoindre avec un code (approbation owner ou entrée directe selon le réglage), demandes en attente, annulation, approbation/refus, quitter, supprimer (owner).
-- **Médias** : envoi réel de photos, vidéos, musiques et archives ZIP (l'archive est lue dans le navigateur puis chaque média est envoyé), stockage dans `DATA_DIR/media/<groupe>/<média>.<ext>`, lecture en streaming (Range supporté pour les vidéos/audios), téléchargement `?dl=1`, protection des fichiers par clé HMAC et jeton de session.
+- **Médias** : envoi réel de photos, vidéos, musiques et archives ZIP (l'archive est lue dans le navigateur puis chaque média est envoyé), lecture en streaming (Range supporté pour les vidéos/audios), téléchargement `?dl=1`, protection des fichiers par clé HMAC et jeton de session.
 - **Social** : likes, favoris, commentaires, nombre de partages, épinglage des médias et commentaires (owner ou admin avec permission `media`), message épinglé du groupe, avatars photo visibles sur les médias et commentaires.
 - **Panneau owner** : demandes, membres (promouvoir admin, sourdine, exclure), permissions des admins (`members`, `media`, `group`), réglages du groupe (partage des Shorts, téléchargement, commentaires, approbation des nouveaux membres), régénération du code d'invitation. Les réglages sont appliqués côté serveur.
 - **Profil** : pseudo, emoji/couleur ou photo (data URL redimensionnée, envoyée et stockée dans `DATA_DIR/avatars/`), bio, statut, langue. Les préférences d'affichage (thème, animations, etc.) restent locales au navigateur.
 - **Langues** : les messages d'erreur de l'API sont localisés (FR/EN/ES/DE) via l'en-tête `X-Lang`.
 - **Robustesse** : base `DATA_DIR/db.json` écrite de façon atomique, limitation de débit (connexion, inscription, upload, API), validation des types de fichiers (magic bytes), CORS configurable, en-têtes de sécurité de base, aucune dépendance npm.
+
+### Stockage des médias
+
+| Mode | Variable | Où vont les fichiers |
+| --- | --- | --- |
+| Disque local (défaut) | `STORAGE=disk` | `DATA_DIR/media/<groupe>/<média>.<ext>` |
+| Telegram | `STORAGE=telegram` | Canal Telegram privé via l'API Bot (`sendDocument`) |
+
+Dans les deux cas, `DATA_DIR` contient `db.json` (comptes, groupes, métadonnées), `secret.txt` et les avatars. Avec Telegram, seuls les fichiers médias (photo, vidéo, musique) partent dans le canal ; les métadonnées et les comptes restent dans `DATA_DIR`.
+
+## Stockage Telegram (comment ça marche)
+
+1. **Créer le bot** : ouvrir [@BotFather](https://t.me/BotFather) dans Telegram → `/newbot` → récupérer le jeton (`123456789:AAE…`).
+2. **Créer le canal** : un canal **privé** (ex. « Comut médias »), puis ajouter le bot comme **administrateur** avec le droit de publier et supprimer des messages.
+3. **Récupérer l'identifiant du canal** : identifiant numérique `-100…` (recommandé). Pour le trouver : transférer un message du canal à un bot d'info (ex. `@userinfobot` / `@RawDataBot`) ou appeler `getUpdates` après avoir publié un message dans le canal.
+4. **Configurer le serveur** (`server/.env` ou variables d'environnement) :
+
+   ```env
+   STORAGE=telegram
+   TELEGRAM_BOT_TOKEN=123456789:AAE...
+   TELEGRAM_CHAT_ID=-1001234567890
+   # TELEGRAM_PART_MB=15
+   ```
+
+5. **Vérifier** : `npm run telegram:check` (teste le bot, le canal, envoie un petit fichier, le relit et le supprime). Puis redémarrer le serveur : `npm start`. Le diagnostic dans Comut (Compte → Expérimental → Diagnostic) et `GET /api/health` (`"storage":"telegram"`) confirment le mode.
+
+Fonctionnement interne (`server/telegram.js`) :
+
+- **Envoi** : chaque fichier est envoyé dans le canal avec `sendDocument` (multipart). Avec `STORAGE=telegram`, le fichier est mis en mémoire le temps de l'envoi (d'où la limite par défaut de 200 Mo au lieu de 2 Go ; `MAX_UPLOAD_MB` permet de l'ajuster).
+- **Découpage** : au-delà de `TELEGRAM_PART_MB` (15 Mo par défaut, max 19 Mo), le fichier est découpé en plusieurs messages numérotés (`partie 1/N`, `partie 2/N`…) pour rester sous la limite de téléchargement de l'API Bot (20 Mo). Un petit fichier = un seul message.
+- **Lecture** : à la demande (`getFile` puis téléchargement `/file/bot<token>/<file_path>`), avec vérification d'intégrité SHA-256 et **cache mémoire LRU** (64 Mo) pour éviter de retélécharger les mêmes parties à chaque requête (vidéos, Shorts, musiques). Les réponses HTTP supportent `Range`, `HEAD`, `ETag`/`304` et `?dl=1`.
+- **Suppression** : supprimer un média (ou le groupe) supprime les messages correspondants du canal (`deleteMessage`) ; s'ils sont déjà supprimés, l'erreur est ignorée.
+- **Sécurité** : le jeton du bot n'est jamais écrit dans le dépôt, les logs ou les messages d'erreur ; les fichiers restent protégés par la clé HMAC du média et l'authentification Comut. Le canal doit rester **privé** (toute personne qui y a accès pourrait voir les fichiers).
+- **Panne Telegram** : si l'API Bot est injoignable ou renvoie une erreur, l'API répond `502 STORAGE_ERROR` (message localisé) et aucun média n'est ajouté à la base.
 
 ## Structure
 
@@ -61,46 +91,50 @@ css/v1.css              surcouche V1 bêta (animations, drapeau, profil, groupes
 js/i18n-fr|en|es|de.js  traductions (le contenu des utilisateurs reste en français)
 js/core.js              état, persistance, thèmes, batterie, utilitaires
 js/config.js            configuration du front (URL du backend, vide = auto / démo)
-js/cloud.js             adaptateur du mode cloud (santé, auth, API, snapshot serveur, polling)
+js/cloud.js             adaptateur du mode cloud (santé, auth, API, snapshot serveur, polling, stockage détecté)
 js/zip.js               lecture d'archives ZIP + archive de démo (window.ComutZip)
-js/render.js            rendu des écrans et des feuilles (médias cloud, covers, viewer)
+js/render.js            rendu des écrans et des feuilles (médias cloud, covers, viewer, stockage Telegram)
 js/owner.js             panneau owner
 js/main.js              navigation et logique de l'application
 server/index.js         serveur HTTP : API /api/*, CORS, fichiers statiques du front
 server/api.js           routes REST (auth, groupes, médias, commentaires, profil…)
 server/views.js         snapshots serveur (vue complète par utilisateur)
-server/store.js         base JSON atomique + fichiers médias/avatars
+server/store.js         base JSON atomique + fichiers médias/avatars locaux
+server/telegram.js      stockage distant Telegram (Bot API, parties, cache LRU, SHA-256)
+server/telegram-check.js vérification du bot et du canal (npm run telegram:check)
 server/util.js          helpers HTTP, validation, rate limiting, messages localisés
 server/.env.example     variables d'environnement (toutes optionnelles)
-tests/api.test.js       39 tests d'intégration du backend (node tests/api.test.js)
-package.json            scripts npm (start, test)
+tests/api.test.js       41 tests d'intégration du backend (node tests/api.test.js)
+package.json            scripts npm (start, test, telegram:check)
 Dockerfile              image du backend (Node 22 Alpine, volume /data)
-render.yaml             blueprint Render.com (service web + disque persistant option)
+docker-compose.yml      serveur auto-hébergé (build local ou image GHCR + volume)
+.github/workflows/ci.yml CI (tests) + image Docker GHCR + déploiement SSH optionnel
 ```
 
 ## Mettre en ligne le front (GitHub Pages)
 
-Pousser le dossier tel quel dans un dépôt, puis activer GitHub Pages (branche `main`, racine). Sans configuration, le site fonctionne en **mode démo** (aucune donnée envoyée) ; en HTTPS le service worker s'active et l'installation PWA devient possible (bouton « Installer l'application » dans Compte).
+Pousser le dossier dans un dépôt, puis activer GitHub Pages (branche `main`, racine). Sans configuration, le site fonctionne en **mode démo** (aucune donnée envoyée) ; en HTTPS le service worker s'active et l'installation PWA devient possible (bouton « Installer l'application » dans Compte).
 
 Pour brancher le front GitHub Pages sur un backend Comut distant, renseignez son URL dans `js/config.js` :
 
 ```js
-window.COMUT_API = 'https://mon-comut.onrender.com';
+window.COMUT_API = 'https://mon-comut.exemple.fr';
 ```
 
-… ou testez ponctuellement avec `https://chevalier577pro.github.io/comut/?api=https://mon-comut.onrender.com` (`?api=demo` force le mode démo). Côté backend, autorisez l'origine du front dans `ALLOW_ORIGINS` (ex. `https://chevalier577pro.github.io`).
+… ou testez ponctuellement avec `https://chevalier577pro.github.io/comut/?api=https://mon-comut.exemple.fr` (`?api=demo` force le mode démo). Côté backend, autorisez l'origine du front dans `ALLOW_ORIGINS` (ex. `https://chevalier577pro.github.io`).
 
-## Lancer le backend
+## Lancer le backend en local
 
 Prérequis : Node.js 18+ (22 recommandé). Aucune dépendance à installer.
 
 ```bash
 npm start                       # démarre sur http://localhost:8787 (front + API)
-PORT=9000 npm start             # autre port
-npm test                        # 39 tests d'intégration du backend
+PORT=9000 npm start             # autre port (PowerShell : $env:PORT='9000'; npm start)
+npm test                        # 41 tests d'intégration du backend
+npm run telegram:check          # vérifie le stockage Telegram (si configuré)
 ```
 
-Le serveur sert alors **le front et l'API sur la même origine** : ouvrir `http://localhost:8787`, le mode cloud est détecté automatiquement (`/api/health` → `{ ok: true, service: "comut" }`). Les données sont créées dans `server/data/` par défaut (`db.json`, `secret.txt`, `media/`, `avatars/`).
+Le serveur sert **le front et l'API sur la même origine** : ouvrir `http://localhost:8787`, le mode cloud est détecté automatiquement (`/api/health` → `{ ok: true, service: "comut", storage: "disk" }`). Les données sont créées dans `server/data/` par défaut (`db.json`, `secret.txt`, `media/`, `avatars/`). Un fichier `server/.env` est chargé automatiquement au démarrage (sans écraser les variables déjà définies) — copiez `server/.env.example` vers `server/.env`.
 
 Variables d'environnement (voir `server/.env.example`, toutes optionnelles) :
 
@@ -108,39 +142,96 @@ Variables d'environnement (voir `server/.env.example`, toutes optionnelles) :
 | --- | --- | --- |
 | `PORT` / `HOST` | `8787` / `0.0.0.0` | écoute HTTP |
 | `DATA_DIR` | `server/data` | dossier des données (volume persistant en production) |
-| `MAX_UPLOAD_MB` | `2048` | taille maximale d'un fichier (2 Go, concept Telegram) |
+| `MAX_UPLOAD_MB` | `2048` (disque) / `200` (Telegram) | taille maximale d'un fichier |
 | `MAX_AVATAR_MB` | `1.5` | taille maximale d'une photo de profil (data URL décodée) |
 | `SESSION_DAYS` | `30` | durée de validité d'une session |
 | `ALLOW_ORIGINS` | `*` | origines CORS autorisées, séparées par des virgules |
-| `TRUST_PROXY` | `0` | `1` derrière Render/Railway/Nginx (lit `X-Forwarded-For`) |
+| `TRUST_PROXY` | `0` | `1` derrière un reverse proxy (lit `X-Forwarded-For`) |
 | `SERVE_CLIENT` | `1` | `0` pour servir uniquement l'API |
 | `LOG` | `1` | journal minimal des requêtes API |
 | `PUBLIC_URL` | vide | URL publique du backend (information) |
+| `STORAGE` | `disk` | `disk` (dossier `DATA_DIR/media`) ou `telegram` |
+| `TELEGRAM_BOT_TOKEN` | vide | jeton du bot (@BotFather), requis si `STORAGE=telegram` |
+| `TELEGRAM_CHAT_ID` | vide | canal privé cible (`-100…`), requis si `STORAGE=telegram` |
+| `TELEGRAM_PART_MB` | `15` | taille des parties Telegram en Mo (max 19) |
+| `TELEGRAM_API_ROOT` | `https://api.telegram.org` | racine de l'API Bot (serveur Bot API local) |
 
-Avec Node ≥ 20.6, vous pouvez aussi mettre ces variables dans `server/.env` puis lancer `node --env-file=server/.env server/index.js`.
-
-### Docker
+## Docker
 
 ```bash
 docker build -t comut .
-docker run -d -p 8787:8787 -v comut_data:/data --name comut comut
+docker run -d -p 127.0.0.1:8787:8787 -v comut_data:/data --env-file server/.env --name comut comut
 ```
 
-L'image expose le port `8787`, sert le front et l'API, et attend un volume sur `/data` pour conserver les données.
+L'image expose le port `8787`, sert le front et l'API, et attend un volume sur `/data` pour conserver les données (`db.json`, `secret.txt`, avatars et, en mode disque, les médias). Avec `STORAGE=telegram`, le volume ne contient plus que les comptes, métadonnées et avatars.
 
-### Héberger le backend (Render, Railway, Fly.io, VPS…)
+Ou avec Compose (build local ou image publiée sur GHCR) :
 
-Le backend est un simple processus Node sans dépendance ; n'importe quel hébergeur Node/Docker convient. Avec **Render.com** :
+```bash
+cp server/.env.example server/.env    # puis éditer ALLOW_ORIGINS, Telegram, etc.
+docker compose up -d --build
+```
 
-1. Pousser ce dépôt sur GitHub, puis dans Render : **New → Blueprint** et sélectionner le dépôt (le fichier `render.yaml` est détecté).
-2. Ajouter un **disque persistant** monté sur `/data` (obligatoire en production : sans disque, le système de fichiers est éphémère et les données sont perdues à chaque redéploiement).
-3. Renseigner `ALLOW_ORIGINS` avec l'origine exacte de votre front (ex. `https://chevalier577pro.github.io`) et `PUBLIC_URL` avec l'URL Render du service.
-4. Une fois le service en ligne, vérifier `https://<service>.onrender.com/api/health`, puis reporter cette URL dans `js/config.js` du front (ou ouvrir le front avec `?api=…`).
+## Déploiement automatique : GitHub Actions + GHCR (+ SSH)
 
-> **Important** : le backend n'est pas déployé automatiquement — il doit être hébergé quelque part (compte Render/Railway/Fly/VPS ou machine personnelle exposée). Tant qu'il n'est pas hébergé, le site GitHub Pages reste en mode démo.
+Aucun hébergeur propriétaire n'est requis : le workflow `.github/workflows/ci.yml` fait tout depuis GitHub.
+
+1. **À chaque push / pull request** : job `test` (Node 22) → vérifications syntaxiques + `npm test` (41 tests, dont le stockage Telegram simulé).
+2. **Sur `main`** (ou lancement manuel) : job `docker` → construit l'image et la publie sur **GitHub Container Registry** :
+   - `ghcr.io/chevalier577pro/comut:latest`
+   - `ghcr.io/chevalier577pro/comut:sha-<commit>`
+3. **Sur `main`, si les secrets SSH sont renseignés** : job `deploy` → se connecte en SSH au serveur, récupère la dernière image, remplace le conteneur `comut` et vérifie `/api/health`. Sans ces secrets, le job est ignoré avec une simple notice (l'image reste publiée sur GHCR).
+
+### Préparer le serveur (VPS, machine perso, Oracle Cloud gratuit…)
+
+Le serveur cible doit avoir Docker et un accès SSH par clé. Une seule fois :
+
+```bash
+sudo mkdir -p /opt/comut/server && sudo chown -R "$USER":"$USER" /opt/comut
+# Créer /opt/comut/server/.env (ALLOW_ORIGINS=https://chevalier577pro.github.io, STORAGE, Telegram…)
+docker volume create comut_data
+```
+
+Le conteneur est publié sur `127.0.0.1:8787` (pas d'exposition directe) : placez un reverse proxy HTTPS devant, par exemple **Caddy** :
+
+```caddyfile
+comut.exemple.fr {
+    reverse_proxy 127.0.0.1:8787
+}
+```
+
+(Caddy obtient automatiquement le certificat Let's Encrypt ; ouvrir les ports 80/443. Avec Nginx, transmettre `X-Forwarded-For` et activer `TRUST_PROXY=1`, déjà passé par le déploiement.)
+
+### Secrets GitHub à renseigner
+
+Dans le dépôt : **Settings → Secrets and variables → Actions → New repository secret** :
+
+| Secret | Obligatoire | Rôle |
+| --- | --- | --- |
+| `DEPLOY_HOST` | oui pour déployer | IP ou nom d'hôte du serveur |
+| `DEPLOY_USER` | oui pour déployer | utilisateur SSH (membre du groupe `docker`) |
+| `DEPLOY_SSH_KEY` | oui pour déployer | clé privée SSH (le fichier `.pub` correspondant doit être dans `~/.ssh/authorized_keys` du serveur) |
+| `DEPLOY_PORT` | non (défaut `22`) | port SSH |
+| `DEPLOY_PATH` | non (défaut `/opt/comut`) | dossier contenant `server/.env` sur le serveur |
+
+Notes :
+
+- Le job `deploy` se connecte à GHCR avec le `GITHUB_TOKEN` du workflow pour tirer l'image. Si le paquet `comut` est privé et que le tirage échoue, rendez le paquet public (page du paquet → Package settings) ou utilisez un jeton personnel à la place dans le script de déploiement.
+- Sur un hébergeur qui gère lui-même les conteneurs (Railway, Fly.io, Koyeb…), pointez simplement le service sur l'image `ghcr.io/chevalier577pro/comut:latest`, montez un volume sur `/data` et renseignez les mêmes variables d'environnement.
+- **Sauvegardes** : sauvegardez le volume `comut_data` (ou `DATA_DIR`) — il contient `db.json`, `secret.txt` et `avatars/` (et les médias si `STORAGE=disk`). Avec Telegram, les fichiers médias sont dans le canal.
+
+### Brancher le front GitHub Pages
+
+Une fois le backend accessible en HTTPS (`https://comut.exemple.fr/api/health` → `ok: true`), mettre cette URL dans `js/config.js` :
+
+```js
+window.COMUT_API = 'https://comut.exemple.fr';
+```
+
+et s'assurer que `ALLOW_ORIGINS` côté serveur contient `https://chevalier577pro.github.io` (ou l'origine exacte du front). Commiter `js/config.js` suffit : GitHub Pages redéploie le front, qui bascule en mode cloud.
 
 ### Sécurité et sauvegardes
 
 - Les mots de passe sont hachés (scrypt + sel), les jetons de session ne sont stockés que hachés côté serveur, les fichiers médias sont protégés par clé HMAC et nécessitent une session.
-- `DATA_DIR` contient toutes les données : sauvegardez ce dossier (en particulier `db.json`, `secret.txt`, `media/`, `avatars/`). Ne publiez jamais `server/data/` ni `server/.env` (déjà ignorés par `.gitignore` et `.dockerignore`).
-- En production, placez le backend derrière HTTPS (Render/Railway/Fly le font automatiquement ; sur un VPS, utilisez Nginx/Caddy en reverse proxy avec `TRUST_PROXY=1`).
+- `DATA_DIR` contient toutes les données : ne publiez jamais `server/data/` ni `server/.env` (déjà ignorés par `.gitignore` et `.dockerignore`).
+- En production, placez le backend derrière HTTPS (Caddy/Nginx + `TRUST_PROXY=1`, ou l'hébergeur qui le fait automatiquement).

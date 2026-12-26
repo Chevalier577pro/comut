@@ -194,10 +194,10 @@ function groupsView(db, uid) {
     .map((g) => groupView(db, g, uid));
 }
 
-function snapshot(db, uid) {
+function snapshot(db, uid, extra) {
   const u = db.users[uid];
   if (!u) return null;
-  return { user: userPublic(u), groups: groupsView(db, uid) };
+  return Object.assign({ user: userPublic(u), groups: groupsView(db, uid) }, extra || {});
 }
 
 module.exports = {

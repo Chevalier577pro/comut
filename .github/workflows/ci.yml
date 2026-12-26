@@ -1,0 +1,117 @@
+name: CI · image Docker · déploiement
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: comut-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests backend (Node 22)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Vérifications syntaxiques
+        run: |
+          for f in server/*.js js/*.js tests/*.js; do node --check "$f"; done
+      - name: Tests d'intégration (API + stockage Telegram simulé)
+        run: npm test
+
+  docker:
+    name: Image Docker → GHCR
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Nom d'image (GHCR exige des minuscules)
+        run: echo "IMAGE=ghcr.io/$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_ENV"
+      - uses: docker/setup-buildx-action@v3
+      - name: Connexion à ghcr.io
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Tags de l'image
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=latest
+            type=sha,prefix=sha-,format=short
+      - name: Build et push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    name: Déploiement sur le serveur (SSH)
+    needs: docker
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    env:
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+      DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+    steps:
+      - name: Nom d'image (GHCR exige des minuscules)
+        run: echo "IMAGE=ghcr.io/$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_ENV"
+      - name: Vérifier la présence des secrets
+        id: cfg
+        run: |
+          if [ -n "$DEPLOY_HOST" ] && [ -n "$DEPLOY_USER" ] && [ -n "${{ secrets.DEPLOY_SSH_KEY }}" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Déploiement ignoré::Renseignez les secrets DEPLOY_HOST, DEPLOY_USER et DEPLOY_SSH_KEY pour déployer automatiquement. L'image reste disponible sur GHCR."
+          fi
+      - name: docker pull + redémarrage du conteneur
+        if: steps.cfg.outputs.ready == 'true'
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ env.DEPLOY_HOST }}
+          username: ${{ env.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ env.DEPLOY_PORT || 22 }}
+          envs: IMAGE
+          script: |
+            set -e
+            DIR="${{ env.DEPLOY_PATH || '/opt/comut' }}"
+            cd "$DIR"
+            echo "Déploiement de $IMAGE (latest) dans $DIR"
+            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+            docker pull "$IMAGE:latest"
+            docker rm -f comut >/dev/null 2>&1 || true
+            docker run -d --name comut --restart unless-stopped \
+              --env-file "$DIR/server/.env" \
+              -e DATA_DIR=/data -e HOST=0.0.0.0 -e PORT=8787 -e TRUST_PROXY=1 \
+              -p 127.0.0.1:8787:8787 -v comut_data:/data \
+              "$IMAGE:latest"
+            docker image prune -f >/dev/null 2>&1 || true
+            docker ps --filter name=comut --format '{{.Status}} · {{.Image}}'
+            curl -fsS http://127.0.0.1:8787/api/health || true

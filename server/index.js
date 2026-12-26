@@ -12,6 +12,7 @@ const path = require('node:path');
 const U = require('./util');
 const { Store } = require('./store');
 const { createApi } = require('./api');
+const { TelegramStorage } = require('./telegram');
 
 const ROOT = path.resolve(__dirname, '..');
 const MIME_STATIC = {
@@ -20,7 +21,7 @@ const MIME_STATIC = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
   '.gif': 'image/gif', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.md': 'text/markdown; charset=utf-8'
 };
-const BLOCKED = new Set(['server', 'node_modules', '.git', '.github', '.opencode', 'tests', 'scripts', 'package.json', 'package-lock.json', 'dockerfile', 'render.yaml']);
+const BLOCKED = new Set(['server', 'node_modules', '.git', '.github', '.opencode', 'tests', 'scripts', 'package.json', 'package-lock.json', 'dockerfile', 'docker-compose.yml', 'compose.yml', '.env.example', '.gitignore', '.dockerignore']);
 
 function parseOrigins(v) {
   if (!v) return ['*'];
@@ -30,11 +31,15 @@ function parseOrigins(v) {
 function loadConfig(env) {
   env = env || process.env;
   const num = (k, def) => { const n = Number(env[k]); return Number.isFinite(n) && n > 0 ? n : def; };
+  // Stockage des médias : 'disk' (défaut, DATA_DIR/media) ou 'telegram' (canal privé via Bot API).
+  const storage = String(env.STORAGE || 'disk').trim().toLowerCase();
+  // Avec Telegram, le fichier est mis en mémoire le temps de l'envoi : 200 Mo par défaut au lieu de 2 Go.
+  const defaultMaxMb = storage === 'telegram' ? 200 : 2048;
   return {
     port: num('PORT', 8787),
     host: env.HOST || '0.0.0.0',
     dataDir: env.DATA_DIR || path.join(__dirname, 'data'),
-    maxUploadBytes: Math.floor(num('MAX_UPLOAD_MB', 2048) * 1048576),
+    maxUploadBytes: Math.floor(num('MAX_UPLOAD_MB', defaultMaxMb) * 1048576),
     maxAvatarBytes: Math.floor(num('MAX_AVATAR_MB', 1.5) * 1048576),
     sessionDays: num('SESSION_DAYS', 30),
     maxGroups: num('MAX_GROUPS', 100000),
@@ -42,15 +47,53 @@ function loadConfig(env) {
     allowOrigins: parseOrigins(env.ALLOW_ORIGINS),
     log: env.LOG !== '0',
     serveClient: env.SERVE_CLIENT !== '0',
-    publicUrl: env.PUBLIC_URL || ''
+    publicUrl: env.PUBLIC_URL || '',
+    storage,
+    telegramToken: env.TELEGRAM_BOT_TOKEN || '',
+    telegramChatId: env.TELEGRAM_CHAT_ID || '',
+    telegramApiRoot: env.TELEGRAM_API_ROOT || '',
+    telegramPartMb: num('TELEGRAM_PART_MB', 15)
   };
+}
+
+/** Charge un fichier .env (clé=valeur) sans écraser les variables déjà définies. */
+function loadDotEnv(file) {
+  let txt = '';
+  try { txt = fs.readFileSync(file, 'utf8'); } catch (e) { return false; }
+  for (const raw of txt.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#')) continue;
+    const m = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(line);
+    if (!m) continue;
+    let v = m[2].trim();
+    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1);
+    if (process.env[m[1]] === undefined) process.env[m[1]] = v;
+  }
+  return true;
+}
+
+/** Retourne l'adaptateur de stockage distant (Telegram) ou null pour le stockage disque local. */
+function buildStorage(config, overrides) {
+  if (overrides && overrides.storage) return overrides.storage;
+  const mode = String(config.storage || 'disk').toLowerCase();
+  if (mode === 'disk' || mode === 'local') return null;
+  if (mode === 'telegram') {
+    return new TelegramStorage({
+      token: config.telegramToken,
+      chatId: config.telegramChatId,
+      apiRoot: config.telegramApiRoot || undefined,
+      partBytes: Math.floor(Number(config.telegramPartMb) * 1048576)
+    });
+  }
+  throw new Error('STORAGE inconnu : « ' + mode +' » (valeurs possibles : disk, telegram).');
 }
 
 function createComutServer(overrides) {
   const config = Object.assign(loadConfig(process.env), overrides || {});
   const store = new Store(config.dataDir, { secret: config.secret });
   const limiter = new U.RateLimiter();
-  const api = createApi({ store, config, limiter });
+  const storage = buildStorage(config, overrides);
+  const api = createApi({ store, config, limiter, storage });
 
   function corsHeaders(req, res) {
     const origin = req.headers.origin;
@@ -115,7 +158,11 @@ function createComutServer(overrides) {
         const lang = U.langOf(req);
         const ctx = { req, res, url, store, config, limiter, lang, ip };
         if (pathname === '/api/health' && req.method === 'GET') {
-          U.sendJson(res, 200, { ok: true, service: 'comut', time: Date.now(), groups: Object.keys(store.db.groups).length, users: Object.keys(store.db.users).length });
+          U.sendJson(res, 200, {
+            ok: true, service: 'comut', time: Date.now(),
+            storage: storage ? storage.kind : 'disk',
+            groups: Object.keys(store.db.groups).length, users: Object.keys(store.db.users).length
+          });
           status = 200; return;
         }
         try {
@@ -151,7 +198,7 @@ function createComutServer(overrides) {
   server.keepAliveTimeout = 65000;
 
   return {
-    server, store, config,
+    server, store, config, storage,
     listen(port, host) {
       return new Promise((resolve, reject) => {
         server.once('error', reject);
@@ -166,14 +213,17 @@ function createComutServer(overrides) {
 }
 
 if (require.main === module) {
-  const inst = createComutServer();
+  loadDotEnv(path.join(__dirname, '.env'));
+  let inst;
+  try { inst = createComutServer(); }
+  catch (e) { console.error('Configuration invalide :', e.message); process.exit(1); }
   inst.listen().then((addr) => {
     console.log('Comut server listening on http://' + (addr.address === '0.0.0.0' ? 'localhost' : addr.address) + ':' + addr.port);
-    console.log('Data dir:', inst.config.dataDir, '| max upload:', Math.round(inst.config.maxUploadBytes / 1048576) + ' MB | CORS:', inst.config.allowOrigins.join(', '));
+    console.log('Data dir:', inst.config.dataDir, '| storage:', inst.storage ? ('telegram (canal ' + inst.config.telegramChatId + ', parties de ' + inst.config.telegramPartMb + ' Mo)') : 'disque local', '| max upload:', Math.round(inst.config.maxUploadBytes / 1048576) + ' MB | CORS:', inst.config.allowOrigins.join(', '));
   }).catch((e) => { console.error('Startup error:', e); process.exit(1); });
   const stop = () => { inst.close().then(() => process.exit(0)).catch(() => process.exit(0)); };
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
 }
 
-module.exports = { createComutServer, loadConfig };
+module.exports = { createComutServer, loadConfig, loadDotEnv };

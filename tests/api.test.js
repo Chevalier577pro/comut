@@ -8,10 +8,117 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const http = require('node:http');
 const assert = require('node:assert');
 const { createComutServer } = require('../server/index.js');
+const { TelegramStorage } = require('../server/telegram.js');
 
 const PNG_1x1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+
+/* ---------- Faux serveur Telegram Bot API (pour les tests du stockage distant) ---------- */
+function parseMultipartRaw(raw, boundary) {
+  const out = [];
+  const marker = Buffer.from('--' + boundary);
+  let pos = raw.indexOf(marker);
+  while (pos >= 0) {
+    const start = pos + marker.length;
+    if (raw.subarray(start, start + 2).toString('latin1') === '--') break;
+    const next = raw.indexOf(marker, start);
+    if (next < 0) break;
+    const part = raw.subarray(start + 2, next - 2);
+    const sep = part.indexOf('\r\n\r\n');
+    if (sep >= 0) out.push({ head: part.subarray(0, sep).toString('utf8'), body: Buffer.from(part.subarray(sep + 4)) });
+    pos = next;
+  }
+  return out;
+}
+
+function startFakeTelegram() {
+  const files = new Map();     // file_id -> Buffer
+  const messages = new Map();  // message_id -> { fileId, chatId }
+  const stats = { sent: [], deleted: [], getFileCalls: 0, fileDownloads: 0, modes: [] };
+  let mode = 'ok';
+  let seq = 0;
+  const server = http.createServer(async (req, res) => {
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    const raw = Buffer.concat(chunks);
+    const p = req.url.split('?')[0];
+    const send = (obj, code, extra) => { res.writeHead(code || 200, Object.assign({ 'Content-Type': 'application/json' }, extra || {})); res.end(JSON.stringify(obj)); };
+    if (p.startsWith('/file/bot')) {
+      const m = /^\/file\/botTESTTOKEN\/documents\/(file_\d+)\.bin$/.exec(p);
+      if (!m || !files.has(m[1])) return send({ ok: false, error_code: 404, description: 'Not Found' }, 404);
+      stats.fileDownloads++;
+      const buf = files.get(m[1]);
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': buf.length });
+      res.end(buf);
+      return;
+    }
+    if (!p.startsWith('/botTESTTOKEN/')) return send({ ok: false, error_code: 401, description: 'Unauthorized' }, 401);
+    const method = p.replace('/botTESTTOKEN/', '');
+    if (method === 'sendDocument') {
+      if (mode === 'fail') return send({ ok: false, error_code: 403, description: 'Forbidden: bot is not a member of the channel chat' }, 403);
+      const ct = req.headers['content-type'] || '';
+      const bm = /boundary=(.+)$/.exec(ct);
+      if (!bm) return send({ ok: false, error_code: 400, description: 'Bad Request: no multipart boundary' }, 400);
+      const parts = parseMultipartRaw(raw, bm[1]);
+      let chatId = '', caption = '', doc = null, fileName = '', mime = '';
+      for (const part of parts) {
+        const nm = /name="([^"]+)"/.exec(part.head);
+        if (!nm) continue;
+        if (nm[1] === 'chat_id') chatId = part.body.toString('utf8');
+        else if (nm[1] === 'caption') caption = part.body.toString('utf8');
+        else if (nm[1] === 'document') {
+          const fm = /filename="([^"]*)"/.exec(part.head);
+          fileName = fm ? fm[1] : '';
+          const mm = /Content-Type:\s*([^\r\n]+)/i.exec(part.head);
+          mime = mm ? mm[1].trim() : '';
+          doc = part.body;
+        }
+      }
+      if (!chatId || !doc) return send({ ok: false, error_code: 400, description: 'Bad Request: chat_id/document missing' }, 400);
+      const n = ++seq;
+      const messageId = 5000 + n;
+      const fileId = 'file_' + n;
+      files.set(fileId, doc);
+      messages.set(messageId, { fileId, chatId });
+      const msg = { message_id: messageId, chat: { id: Number(chatId) || 0, type: 'channel' }, caption, document: { file_id: fileId, file_name: fileName, mime_type: mime, file_size: doc.length } };
+      stats.sent.push({ messageId, chatId, caption, fileName, mime, len: doc.length, fileId });
+      return send({ ok: true, result: msg });
+    }
+    if (method === 'getMe') return send({ ok: true, result: { id: 42, is_bot: true, username: 'comut_test_bot', first_name: 'Comut' } });
+    if (method === 'getChat') return send({ ok: true, result: { id: -100123, title: 'Comut Test', type: 'channel' } });
+    if (method === 'getFile') {
+      stats.getFileCalls++;
+      let b = {};
+      try { b = JSON.parse(raw.toString('utf8') || '{}'); } catch (e) { b = {}; }
+      if (!files.has(b.file_id)) return send({ ok: false, error_code: 400, description: 'Bad Request: invalid file_id' }, 400);
+      return send({ ok: true, result: { file_id: b.file_id, file_size: files.get(b.file_id).length, file_path: 'documents/' + b.file_id + '.bin' } });
+    }
+    if (method === 'deleteMessage') {
+      let b = {};
+      try { b = JSON.parse(raw.toString('utf8') || '{}'); } catch (e) { b = {}; }
+      const msg = messages.get(b.message_id);
+      if (!msg) return send({ ok: false, error_code: 400, description: 'Bad Request: message to delete not found' }, 400);
+      messages.delete(b.message_id);
+      files.delete(msg.fileId);
+      stats.deleted.push(b.message_id);
+      return send({ ok: true, result: true });
+    }
+    return send({ ok: false, error_code: 404, description: 'Not Found: ' + method }, 404);
+  });
+  return new Promise((resolve) => {
+    server.listen(0, '127.0.0.1', () => {
+      const addr = server.address();
+      resolve({
+        base: 'http://127.0.0.1:' + addr.port,
+        files, messages, stats,
+        setMode(m) { mode = m; },
+        close() { return new Promise((r) => server.close(() => r())); }
+      });
+    });
+  });
+}
 
 let passed = 0;
 let failed = 0;
@@ -468,6 +575,144 @@ function test(name, fn) {
         const okSmall = await post('/api/groups/' + gid2 + '/media?kind=photo&title=Petit', PNG_1x1, su.token, { 'Content-Type': 'image/png' });
         assert.equal(okSmall.status, 201);
       } finally { await small.close(); }
+    });
+
+    /* ---------- Stockage distant : Telegram (faux serveur Bot API local) ---------- */
+    await test('Telegram storage unit: découpage en parties, cache, intégrité SHA-256, jeton jamais exposé', async () => {
+      const fake = await startFakeTelegram();
+      try {
+        const tgs = new TelegramStorage({ token: 'TESTTOKEN', chatId: '-100777', apiRoot: fake.base, partBytes: 64 });
+        const info = await tgs.check();
+        assert.equal(info.bot, '@comut_test_bot'); assert.equal(info.chat, 'Comut Test'); assert.equal(info.type, 'channel');
+        const data = Buffer.alloc(200);
+        for (let i = 0; i < 200; i++) data[i] = (i * 37) & 255;
+        const entry = await tgs.put(data, { kind: 'video', title: 'Essai', name: 'essai.mp4', ext: 'mp4' });
+        assert.equal(entry.driver, 'telegram'); assert.equal(entry.total, 200); assert.equal(entry.parts.length, 4);
+        assert.equal(entry.parts.reduce((n, p) => n + p.s, 0), 200);
+        assert.equal(fake.stats.sent.length, 4);
+        assert.equal(fake.stats.sent[0].chatId, '-100777'); assert.equal(fake.stats.sent[0].fileName, 'essai.mp4');
+        assert.match(fake.stats.sent[0].caption, /Comut · video · Essai · partie 1\/4/);
+        assert.match(fake.stats.sent[3].caption, /partie 4\/4/);
+        const back = await tgs.getBuffer(entry);
+        assert.ok(back.equals(data));
+        // 2e lecture : servie par le cache mémoire (aucun téléchargement supplémentaire)
+        const dl = fake.stats.fileDownloads;
+        const again = await tgs.getBuffer(entry);
+        assert.ok(again.equals(data)); assert.equal(fake.stats.fileDownloads, dl);
+        // Intégrité : une partie altérée est refusée
+        const firstId = entry.parts[0].f;
+        const orig = Buffer.from(fake.files.get(firstId));
+        const bad = Buffer.from(orig); bad[0] ^= 0xff; fake.files.set(firstId, bad);
+        const tgs2 = new TelegramStorage({ token: 'TESTTOKEN', chatId: '-100777', apiRoot: fake.base, partBytes: 64 });
+        await assert.rejects(() => tgs2.getBuffer(entry), /Intégrité du fichier Telegram invalide/);
+        fake.files.set(firstId, orig);
+        // Suppression des messages
+        await tgs.remove(entry);
+        assert.equal(fake.stats.deleted.length, 4); assert.equal(fake.files.size, 0);
+        // Erreur Telegram : message clair, jeton jamais exposé
+        fake.setMode('fail');
+        await assert.rejects(() => tgs.put(Buffer.from('x'), { kind: 'test', title: 'x', name: 'x.txt' }), (e) => /Forbidden/.test(e.message) && !/TESTTOKEN/.test(e.message));
+        fake.setMode('ok');
+        // Configuration incomplète + plafond de taille des parties (limite getFile 20 Mo de l'API Bot)
+        assert.throws(() => new TelegramStorage({ token: '', chatId: 'x' }), /TELEGRAM_BOT_TOKEN/);
+        assert.throws(() => new TelegramStorage({ token: 'x', chatId: '' }), /TELEGRAM_CHAT_ID/);
+        const big = new TelegramStorage({ token: 'x', chatId: 'y', partBytes: 100 * 1048576 });
+        assert.equal(big.partBytes, 19 * 1024 * 1024);
+      } finally { await fake.close(); }
+    });
+
+    await test('Telegram storage + API: health/snapshot, upload multipart, lecture Range/HEAD/304/cache, dl, suppression, panne 502', async () => {
+      const fake = await startFakeTelegram();
+      const tgDir = fs.mkdtempSync(path.join(os.tmpdir(), 'comut-api-tg-'));
+      const tg = new TelegramStorage({ token: 'TESTTOKEN', chatId: '-100123', apiRoot: fake.base, partBytes: 128 });
+      const srv = createComutServer({ dataDir: tgDir, log: false, storage: tg, allowOrigins: ['*'] });
+      const a = await srv.listen(0, '127.0.0.1');
+      const b = 'http://127.0.0.1:' + a.port;
+      try {
+        const h = await (await fetch(b + '/api/health')).json();
+        assert.equal(h.ok, true); assert.equal(h.storage, 'telegram');
+        const su = await (await fetch(b + '/api/auth/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pseudo: 'Tel', password: 'telpass123' }) })).json();
+        assert.equal(su.snapshot.storage, 'telegram');
+        const t = su.token;
+        const auth = { Authorization: 'Bearer ' + t };
+        const gr = await (await fetch(b + '/api/groups', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, auth), body: JSON.stringify({ name: 'Telegram' }) })).json();
+        const g2 = gr.snapshot.groups[0].id; assert.equal(gr.snapshot.storage, 'telegram');
+
+        // 1) photo (68 octets → 1 message Telegram), rien sur le disque
+        const up1 = await fetch(b + '/api/groups/' + g2 + '/media?kind=photo&title=PhotoTel&name=photo.png', { method: 'POST', headers: Object.assign({ 'Content-Type': 'image/png' }, auth), body: PNG_1x1 });
+        assert.equal(up1.status, 201);
+        const j1 = await up1.json(); const photoM = j1.mediaId;
+        assert.equal(fake.stats.sent.length, 1);
+        assert.equal(fake.stats.sent[0].chatId, '-100123'); assert.equal(fake.stats.sent[0].fileName, 'photo.png');
+        assert.deepEqual(fs.existsSync(path.join(tgDir, 'media')) ? fs.readdirSync(path.join(tgDir, 'media')) : [], []);
+        const rec = srv.store.db.groups[g2].media[photoM];
+        assert.equal(rec.remote.driver, 'telegram'); assert.equal(rec.remote.parts.length, 1);
+        const snapM = j1.snapshot.groups[0].media.find((x) => x.id === photoM);
+        assert.equal(snapM.file.size, PNG_1x1.length);
+
+        // 2) musique 300 octets → 3 parties (parties numérotées dans la légende)
+        const long = Buffer.alloc(300);
+        for (let i = 0; i < 300; i++) long[i] = (i * 53 + 7) & 255;
+        const up2 = await fetch(b + '/api/groups/' + g2 + '/media?kind=music&title=SonTel&name=son.wav', { method: 'POST', headers: Object.assign({ 'Content-Type': 'audio/wav' }, auth), body: long });
+        assert.equal(up2.status, 201);
+        const j2 = await up2.json(); const musicM = j2.mediaId;
+        assert.equal(fake.stats.sent.length, 4);
+        assert.match(fake.stats.sent[1].caption, /partie 1\/3/); assert.match(fake.stats.sent[2].caption, /partie 2\/3/); assert.match(fake.stats.sent[3].caption, /partie 3\/3/);
+        assert.equal(srv.store.db.groups[g2].media[musicM].remote.parts.length, 3);
+
+        // 3) lecture du fichier (jeton en query, comme les balises <audio>/<video> du front)
+        const fm = j2.snapshot.groups[0].media.find((x) => x.id === musicM);
+        assert.ok(fm.file.size === 300 && /\/api\/media\//.test(fm.file.url));
+        const url = b + fm.file.url + '&t=' + t;
+        let r = await fetch(url);
+        assert.equal(r.status, 200); assert.equal(r.headers.get('content-type'), 'audio/wav'); assert.equal(r.headers.get('accept-ranges'), 'bytes');
+        const etag = r.headers.get('etag'); assert.ok(etag);
+        let body = Buffer.from(await r.arrayBuffer()); assert.ok(body.equals(long));
+
+        // 4) Range : 206 + cache (aucun nouveau téléchargement Telegram)
+        const dlBefore = fake.stats.fileDownloads;
+        r = await fetch(url, { headers: { Range: 'bytes=100-199' } });
+        assert.equal(r.status, 206); assert.equal(r.headers.get('content-range'), 'bytes 100-199/300'); assert.equal(r.headers.get('content-length'), '100');
+        body = Buffer.from(await r.arrayBuffer()); assert.ok(body.equals(long.subarray(100, 200)));
+        assert.equal(fake.stats.fileDownloads, dlBefore);
+        r = await fetch(url, { headers: { Range: 'bytes=-50' } });
+        assert.equal(r.status, 206); body = Buffer.from(await r.arrayBuffer()); assert.ok(body.equals(long.subarray(250)));
+        r = await fetch(url, { headers: { Range: 'bytes=999-1200' } }); assert.equal(r.status, 416);
+        // 304 puis HEAD
+        r = await fetch(url, { headers: { 'If-None-Match': etag } }); assert.equal(r.status, 304);
+        r = await fetch(url, { method: 'HEAD' }); assert.equal(r.status, 200); assert.equal(r.headers.get('content-length'), '300');
+        // Téléchargement (?dl=1) avec Content-Disposition
+        r = await fetch(url + '&dl=1'); assert.equal(r.status, 200);
+        assert.match(r.headers.get('content-disposition') || '', /attachment/); assert.match(r.headers.get('content-disposition') || '', /son\.wav/);
+        // Sécurité : sans jeton → 401 ; mauvaise clé → 404
+        r = await fetch(b + fm.file.url); assert.equal(r.status, 401);
+        r = await fetch(b + fm.file.url.replace(/k=[a-f0-9]+/, 'k=deadbeef') + '&t=' + t); assert.equal(r.status, 404);
+
+        // 5) Suppression d'un média → messages Telegram supprimés
+        r = await fetch(b + '/api/groups/' + g2 + '/media/' + musicM, { method: 'DELETE', headers: auth });
+        assert.equal(r.status, 200);
+        assert.equal(fake.stats.deleted.length, 3);
+        r = await fetch(url); assert.equal(r.status, 404);
+
+        // 6) Panne Telegram → 502 STORAGE_ERROR, aucun média ajouté, jeton non exposé
+        fake.setMode('fail');
+        const mediaBefore = Object.keys(srv.store.db.groups[g2].media).length;
+        r = await fetch(b + '/api/groups/' + g2 + '/media?kind=photo&title=Panne&name=p.png', { method: 'POST', headers: Object.assign({ 'Content-Type': 'image/png' }, auth), body: PNG_1x1 });
+        assert.equal(r.status, 502);
+        const jf = await r.json(); assert.equal(jf.error, 'STORAGE_ERROR'); assert.ok(!/TESTTOKEN/.test(JSON.stringify(jf)));
+        assert.equal(Object.keys(srv.store.db.groups[g2].media).length, mediaBefore);
+        fake.setMode('ok');
+
+        // 7) Suppression du groupe → le média restant est supprimé de Telegram
+        r = await fetch(b + '/api/groups/' + g2, { method: 'DELETE', headers: auth });
+        assert.equal(r.status, 200);
+        assert.equal(fake.stats.deleted.length, 4);
+        assert.equal(fake.files.size, 0);
+      } finally {
+        await srv.close();
+        try { fs.rmSync(tgDir, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+        await fake.close();
+      }
     });
 
   } catch (e) {

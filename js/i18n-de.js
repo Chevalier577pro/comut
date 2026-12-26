@@ -324,12 +324,17 @@ window.COMUT_I18N.de = {
     checkNow: "Prüfen, ob ich angenommen bin",
     pendingStill: "Deine Anfrage wartet noch auf Freigabe.",
     uploadNote: "Deine Medien werden an deinen Comut-Server gesendet und bleiben in deiner Gruppe privat.",
+    uploadNoteTg: "Deine Medien laufen über deinen Comut-Server und werden in einem privaten Telegram-Kanal gespeichert (15-MB-Teile), nur für Gruppenmitglieder sichtbar.",
     storageTitle: "Comut-Speicher",
     storageSub: "Medien werden auf deinem eigenen Server gespeichert, in einem privaten Ordner pro Gruppe.",
+    storageTgTitle: "Telegram-Speicher",
+    storageTgSub: "Medien werden über die Bot-API in einen privaten Telegram-Kanal gesendet (in 15-MB-Teilen) und bei Bedarf abgerufen, mit Speicher-Cache.",
     diagBackendVal: "Comut-Server (verbunden)",
     diagStorageVal: "Comut-Server (selbst gehostet)",
+    diagStorageTgVal: "Telegram · privater Kanal (Bot API)",
     versionVal: "1.0 · Beta",
     storageVal: "Comut-Server (selbst gehostet)",
+    storageTgVal: "Telegram (privater Kanal über Bot API)",
     backendVal: "Comut-Server · Konten, Gruppen, Medien",
     aboutNote: "Mit dem Comut-Backend verbunden: Deine Daten sind echt und werden mit dem Server synchronisiert."
   }

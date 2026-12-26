@@ -112,6 +112,14 @@ const MESSAGES = {
   },
   INTERNAL: {
     fr: 'Erreur serveur. Réessayez.', en: 'Server error. Please try again.', es: 'Error del servidor. Inténtalo de nuevo.', de: 'Serverfehler. Bitte erneut versuchen.'
+  },
+  STORAGE_ERROR: {
+    fr: 'Stockage des médias momentanément indisponible. Réessayez.', en: 'Media storage is temporarily unavailable. Please try again.',
+    es: 'Almacenamiento de medios temporalmente no disponible. Inténtalo de nuevo.', de: 'Medienspeicher vorübergehend nicht verfügbar. Bitte erneut versuchen.'
+  },
+  STORAGE_REQUIRED: {
+    fr: "Ce backend n'a pas de stockage de fichiers configuré.", en: 'This backend has no file storage configured.',
+    es: 'Este backend no tiene almacenamiento de archivos configurado.', de: 'Dieses Backend hat keinen Dateispeicher konfiguriert.'
   }
 };
 

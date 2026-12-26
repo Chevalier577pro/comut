@@ -1,5 +1,5 @@
 /* Comut — service worker (cache « app shell » pour le hors-ligne concept) */
-const CACHE = 'comut-v7';
+const CACHE = 'comut-v8';
 const ASSETS = [
   './', './index.html', './manifest.webmanifest', './icon.svg',
   './css/tokens.css', './css/ui.css', './css/screens.css', './css/screens2.css', './css/v1.css',

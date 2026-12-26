@@ -85,6 +85,7 @@ function createApi(opts) {
   const store = opts.store;
   const config = opts.config;
   const limiter = opts.limiter;
+  const storage = opts.storage || null; // adaptateur de stockage distant (Telegram) ou null = disque local
 
   /* ---------- Helpers contexte ---------- */
   function auth(ctx) {
@@ -152,14 +153,51 @@ function createApi(opts) {
     return null;
   }
 
-  function snapOf(uid) { return V.snapshot(store.db, uid); }
+  function snapOf(uid) { return V.snapshot(store.db, uid, { storage: storage ? storage.kind : 'disk' }); }
 
   function checkRate(ctx, key, max, windowMs) {
     const r = limiter.hit(key, max, windowMs);
     if (!r.ok) throw new U.HttpError(429, 'RATE_LIMITED', null, ctx.lang);
   }
 
-  /* ---------- Sessions ---------- */
+  /* ---------- Helpers stockage distant (Telegram) ---------- */
+
+/** Sert un média stocké à distance (Telegram) : original téléchargé (cache LRU) puis réponse 200/206/304. */
+async function serveRemoteMedia(ctx, mid, m, headers) {
+  let buf;
+  try { buf = await storage.getBuffer(m.remote); }
+  catch (e) { throw new U.HttpError(502, 'STORAGE_ERROR', null, ctx.lang); }
+  const total = buf.length;
+  const etag = '"' + mid + '-' + total + '"';
+  headers['ETag'] = etag;
+  if (ctx.req.headers['if-none-match'] === etag && !ctx.req.headers.range) {
+    ctx.res.writeHead(304, headers); ctx.res.end(); return;
+  }
+  const range = ctx.req.headers.range;
+  if (range) {
+    const rm = /^bytes=(\d*)-(\d*)$/.exec(String(range).trim());
+    if (rm) {
+      let start, end;
+      if (rm[1] === '' && rm[2] !== '') { start = Math.max(0, total - Number(rm[2])); end = total - 1; }
+      else { start = Number(rm[1]); end = rm[2] === '' ? total - 1 : Math.min(total - 1, Number(rm[2])); }
+      if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= total) {
+        ctx.res.writeHead(416, U.baseHeaders({ 'Content-Range': 'bytes */' + total })); ctx.res.end(); return;
+      }
+      headers['Content-Range'] = 'bytes ' + start + '-' + end + '/' + total;
+      headers['Content-Length'] = end - start + 1;
+      ctx.res.writeHead(206, headers);
+      if (ctx.req.method === 'HEAD') { ctx.res.end(); return; }
+      ctx.res.end(buf.subarray(start, end + 1));
+      return;
+    }
+  }
+  headers['Content-Length'] = total;
+  ctx.res.writeHead(200, headers);
+  if (ctx.req.method === 'HEAD') { ctx.res.end(); return; }
+  ctx.res.end(buf);
+}
+
+/* ---------- Sessions ---------- */
   function createSession(db, uid) {
     const token = U.randomToken();
     const now = Date.now();
@@ -377,8 +415,16 @@ function createApi(opts) {
 
   async function deleteGroup(ctx, gid) {
     const { u } = ownerOnly(ctx, gid);
-    await store.mutate((db) => { delete db.groups[gid]; });
+    const remotes = [];
+    await store.mutate((db) => {
+      const g = db.groups[gid];
+      if (storage && g) {
+        for (const m of Object.values(g.media || {})) if (m && m.remote) remotes.push(m.remote);
+      }
+      delete db.groups[gid];
+    });
     try { await store.deleteGroupFiles(gid); } catch (e) { /* ignore */ }
+    for (const r of remotes) { try { await storage.remove(r); } catch (e) { /* ignore */ } }
     return { status: 200, snapshot: snapOf(u.id) };
   }
 
@@ -533,37 +579,60 @@ function createApi(opts) {
       const clen = Number(ctx.req.headers['content-length'] || 0);
       if (clen && clen > maxBytes) throw new U.HttpError(413, 'FILE_TOO_LARGE', { max: maxMb }, ctx.lang);
 
-      await fsp.mkdir(store.groupDir(gid), { recursive: true });
-      const tmp = store.mediaPath(gid, '.' + mid + '.part');
-      const finalName = mid + '.' + ext;
-      const finalPath = store.mediaPath(gid, finalName);
       let size = 0;
       let head = Buffer.alloc(0);
-      const ws = fs.createWriteStream(tmp);
-      let wsError = null;
-      ws.on('error', (e) => { wsError = e; });
-      try {
-        for await (const chunk of ctx.req) {
-          size += chunk.length;
-          if (size > maxBytes) throw new U.HttpError(413, 'FILE_TOO_LARGE', { max: maxMb }, ctx.lang);
-          if (head.length < 16) head = Buffer.concat([head, chunk.subarray(0, 16 - head.length)]);
-          if (wsError) throw wsError;
-          if (!ws.write(chunk)) await new Promise((res, rej) => { ws.once('drain', res); ws.once('error', rej); });
+      let tmp = '';
+      let buffer = null; // rempli uniquement pour le stockage distant (Telegram)
+      if (storage) {
+        try {
+          const chunks = [];
+          for await (const chunk of ctx.req) {
+            size += chunk.length;
+            if (size > maxBytes) throw new U.HttpError(413, 'FILE_TOO_LARGE', { max: maxMb }, ctx.lang);
+            if (head.length < 16) head = Buffer.concat([head, chunk.subarray(0, 16 - head.length)]);
+            chunks.push(chunk);
+          }
+          buffer = Buffer.concat(chunks, size);
+        } catch (e) {
+          if (e instanceof U.HttpError) throw e;
+          throw new U.HttpError(400, 'BAD_REQUEST', null, ctx.lang);
         }
-      } catch (e) {
-        try { ws.destroy(); } catch (e2) { /* ignore */ }
-        try { await fsp.unlink(tmp); } catch (e2) { /* ignore */ }
-        if (e instanceof U.HttpError) throw e;
-        throw new U.HttpError(400, 'BAD_REQUEST', null, ctx.lang);
+      } else {
+        await fsp.mkdir(store.groupDir(gid), { recursive: true });
+        tmp = store.mediaPath(gid, '.' + mid + '.part');
+        const ws = fs.createWriteStream(tmp);
+        let wsError = null;
+        ws.on('error', (e) => { wsError = e; });
+        try {
+          for await (const chunk of ctx.req) {
+            size += chunk.length;
+            if (size > maxBytes) throw new U.HttpError(413, 'FILE_TOO_LARGE', { max: maxMb }, ctx.lang);
+            if (head.length < 16) head = Buffer.concat([head, chunk.subarray(0, 16 - head.length)]);
+            if (wsError) throw wsError;
+            if (!ws.write(chunk)) await new Promise((res, rej) => { ws.once('drain', res); ws.once('error', rej); });
+          }
+        } catch (e) {
+          try { ws.destroy(); } catch (e2) { /* ignore */ }
+          try { await fsp.unlink(tmp); } catch (e2) { /* ignore */ }
+          if (e instanceof U.HttpError) throw e;
+          throw new U.HttpError(400, 'BAD_REQUEST', null, ctx.lang);
+        }
+        await new Promise((res, rej) => { ws.once('error', rej); ws.end(res); });
+        if (wsError) { try { await fsp.unlink(tmp); } catch (e) { /* ignore */ } throw wsError; }
       }
-      await new Promise((res, rej) => { ws.once('error', rej); ws.end(res); });
-      if (wsError) { try { await fsp.unlink(tmp); } catch (e) { /* ignore */ } throw wsError; }
-      if (!size) { try { await fsp.unlink(tmp); } catch (e) { /* ignore */ } throw new U.HttpError(400, 'FILE_EMPTY', null, ctx.lang); }
-      if (kind === 'photo' && !imageMagicOk(head, declared)) {
-        try { await fsp.unlink(tmp); } catch (e) { /* ignore */ }
-        throw new U.HttpError(415, 'FILE_TYPE', null, ctx.lang);
+      const dropTmp = async () => { if (tmp) { try { await fsp.unlink(tmp); } catch (e) { /* ignore */ } } };
+      if (!size) { await dropTmp(); throw new U.HttpError(400, 'FILE_EMPTY', null, ctx.lang); }
+      if (kind === 'photo' && !imageMagicOk(head, declared)) { await dropTmp(); throw new U.HttpError(415, 'FILE_TYPE', null, ctx.lang); }
+      if (storage) {
+        // Envoi vers le stockage distant (Telegram) : chaque partie devient un message du canal.
+        let remote;
+        try { remote = await storage.put(buffer, { kind, title, name: origName, ext }); }
+        catch (e) { throw new U.HttpError(502, 'STORAGE_ERROR', null, ctx.lang); }
+        record.remote = remote;
+      } else {
+        try { await fsp.rename(tmp, store.mediaPath(gid, mid + '.' + ext)); }
+        catch (e) { await dropTmp(); throw e; }
       }
-      await fsp.rename(tmp, finalPath);
       record.file = { name: origName, mime: declared, size, ext };
     }
 
@@ -582,8 +651,10 @@ function createApi(opts) {
     const g = getGroup(ctx, gid);
     const m = getMedia(ctx, g, mid);
     const file = m.file && m.file.ext ? mid + '.' + m.file.ext : '';
+    const remote = m.remote || null;
     await store.mutate((db) => { delete db.groups[gid].media[mid]; });
     if (file) await store.deleteMediaFile(gid, file);
+    if (storage && remote) { try { await storage.remove(remote); } catch (e) { /* ignore */ } }
     return { status: 200, snapshot: snapOf(u.id) };
   }
 
@@ -686,16 +757,10 @@ function createApi(opts) {
       checkRate(ctx, 'download:' + u.id, 300, 3600000);
     }
     if (!m.file || !m.file.ext) throw new U.HttpError(404, 'NOT_FOUND', null, ctx.lang);
-    const filePath = store.mediaPath(gid, mid + '.' + m.file.ext);
-    if (!fs.existsSync(filePath)) throw new U.HttpError(404, 'NOT_FOUND', null, ctx.lang);
-    const stat = await fsp.stat(filePath);
-    const total = stat.size;
-    const etag = '"' + mid + '-' + total + '"';
     const mime = m.file.mime || EXT_MIME[m.file.ext] || 'application/octet-stream';
     const headers = U.baseHeaders({
       'Content-Type': mime,
       'Accept-Ranges': 'bytes',
-      'ETag': etag,
       'Cache-Control': 'private, max-age=3600',
       'Cross-Origin-Resource-Policy': 'cross-origin'
     });
@@ -703,6 +768,14 @@ function createApi(opts) {
       const ascii = String(m.file.name || 'fichier').replace(/[^\x20-\x7E]/g, '_').replace(/["\\]/g, '_');
       headers['Content-Disposition'] = "attachment; filename=\"" + ascii + "\"; filename*=UTF-8''" + encodeURIComponent(m.file.name || 'fichier');
     }
+    // Média stocké à distance (Telegram) : téléchargement de l'original puis réponse HTTP.
+    if (m.remote) { await serveRemoteMedia(ctx, mid, m, headers); return; }
+    const filePath = store.mediaPath(gid, mid + '.' + m.file.ext);
+    if (!fs.existsSync(filePath)) throw new U.HttpError(404, 'NOT_FOUND', null, ctx.lang);
+    const stat = await fsp.stat(filePath);
+    const total = stat.size;
+    const etag = '"' + mid + '-' + total + '"';
+    headers['ETag'] = etag;
     if (ctx.req.headers['if-none-match'] === etag && !ctx.req.headers.range) {
       ctx.res.writeHead(304, headers); ctx.res.end(); return;
     }

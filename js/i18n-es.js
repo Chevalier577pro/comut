@@ -324,12 +324,17 @@ window.COMUT_I18N.es = {
     checkNow: "Comprobar si me han aceptado",
     pendingStill: "Tu solicitud sigue pendiente de aprobación.",
     uploadNote: "Tus medios se envían a tu servidor Comut y siguen siendo privados en tu grupo.",
+    uploadNoteTg: "Tus medios pasan por tu servidor Comut y se guardan en un canal privado de Telegram (partes de 15 MB), visibles solo para los miembros del grupo.",
     storageTitle: "Almacenamiento Comut",
     storageSub: "Los medios se guardan en tu propio servidor, en una carpeta privada por grupo.",
+    storageTgTitle: "Almacenamiento Telegram",
+    storageTgSub: "Los medios se envían a un canal privado de Telegram mediante la API Bot (en partes de 15 MB) y se recuperan a petición, con caché en memoria.",
     diagBackendVal: "Servidor Comut (conectado)",
     diagStorageVal: "Servidor Comut (autoalojado)",
+    diagStorageTgVal: "Telegram · canal privado (Bot API)",
     versionVal: "1.0 · beta",
     storageVal: "Servidor Comut (autoalojado)",
+    storageTgVal: "Telegram (canal privado vía Bot API)",
     backendVal: "Servidor Comut · cuentas, grupos, medios",
     aboutNote: "Conectado al backend Comut: tus datos son reales y se sincronizan con el servidor."
   }

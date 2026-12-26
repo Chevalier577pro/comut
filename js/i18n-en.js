@@ -324,12 +324,17 @@ window.COMUT_I18N.en = {
     checkNow: "Check if I'm approved",
     pendingStill: "Your request is still waiting for approval.",
     uploadNote: "Your media is sent to your Comut server and stays private in your group.",
+    uploadNoteTg: "Your media goes through your Comut server and is stored in a private Telegram channel (15 MB parts), visible only to group members.",
     storageTitle: "Comut storage",
     storageSub: "Media is stored on your own server, in a private folder per group.",
+    storageTgTitle: "Telegram storage",
+    storageTgSub: "Media is sent to a private Telegram channel via the Bot API (in 15 MB parts) and fetched on demand, with an in-memory cache.",
     diagBackendVal: "Comut server (connected)",
     diagStorageVal: "Comut server (self-hosted)",
+    diagStorageTgVal: "Telegram · private channel (Bot API)",
     versionVal: "1.0 · beta",
     storageVal: "Comut server (self-hosted)",
+    storageTgVal: "Telegram (private channel via Bot API)",
     backendVal: "Comut server · accounts, groups, media",
     aboutNote: "Connected to the Comut backend: your data is real and synced with the server."
   }

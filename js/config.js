@@ -10,9 +10,9 @@
      détection est automatique (aucune ligne à changer).
    - Si le front est hébergé séparément (ex. GitHub Pages),
      renseignez l'URL de votre backend ci-dessous :
-         window.COMUT_API = 'https://mon-comut.onrender.com';
+         window.COMUT_API = 'https://comut.exemple.fr';
    - Pour tester ponctuellement sans modifier ce fichier :
-         https://site/?api=https://mon-comut.onrender.com
+         https://site/?api=https://comut.exemple.fr
      Pour forcer le mode démo hors-ligne : ?api=demo
    ============================================================ */
 window.COMUT_API = window.COMUT_API || '';

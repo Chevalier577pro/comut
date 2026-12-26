@@ -51,6 +51,7 @@
 
   /* ---------- Mode cloud : fichiers réels servis par le backend ---------- */
   R.isCloud = () => !!(window.CLOUD && window.CLOUD.enabled);
+  R.isTelegram = () => R.isCloud() && window.CLOUD.storage === 'telegram';
   R.mediaUrl = (m, dl) => (R.isCloud() && m && m.file && m.file.absUrl) ? window.CLOUD.fileUrl('', m, !!dl) : '';
   R.cloudCover = function (m) {
     const src = R.mediaUrl(m);
@@ -619,7 +620,7 @@
         '</div>';
     } else {
       footer = '<button class="btn btn-primary btn-block upload-btn" data-action="upload-publish"><span class="progress-fill"></span><span class="btn-label">' + esc(t('upload.publish')) + '</span></button>' +
-        '<p class="upload-note">☁️ ' + esc(t(R.isCloud() ? 'cloud.uploadNote' : 'upload.note')) + '</p>';
+        '<p class="upload-note">☁️ ' + esc(t(R.isCloud() ? (R.isTelegram() ? 'cloud.uploadNoteTg' : 'cloud.uploadNote') : 'upload.note')) + '</p>';
     }
 
     el.innerHTML =
@@ -776,6 +777,8 @@
     const actRow = (icon, title, sub, action) => '<button class="lab-row lab-btn" data-action="' + action + '"><span class="lab-ico">' + icon + '</span><span class="lab-txt"><b>' + esc(title) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span></button>';
     const infoRow = (icon, title, sub) => '<div class="lab-row"><span class="lab-ico">' + icon + '</span><div class="lab-txt"><b>' + esc(title) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div></div>';
     const kv = (k, v) => '<div class="lab-kv"><span>' + esc(k) + '</span><b>' + esc(v) + '</b></div>';
+    const cl0 = R.isCloud();
+    const tg = R.isTelegram();
     el.innerHTML =
       '<div class="sheet-grip"></div>' +
       '<div class="sheet-head"><h3>' + esc(t('labs.title')) + '</h3><button class="sheet-close" data-close-sheet>✕</button></div>' +
@@ -789,12 +792,12 @@
         '</div>' +
         '<div class="list-label">' + esc(t('labs.advLabel')) + '</div>' +
         '<div class="labs-card">' +
-          infoRow('☁️', t(R.isCloud() ? 'cloud.storageTitle' : 'labs.telegram'), t(R.isCloud() ? 'cloud.storageSub' : 'labs.telegramSub')) +
+          infoRow('☁️', t(cl0 ? (tg ? 'cloud.storageTgTitle' : 'cloud.storageTitle') : 'labs.telegram'), t(cl0 ? (tg ? 'cloud.storageTgSub' : 'cloud.storageSub') : 'labs.telegramSub')) +
           '<div class="labs-sep"></div>' +
           infoRow('🛠️', t('labs.diag'), t('labs.diagSub')) +
           '<div class="labs-diag">' +
-            kv(t('labs.diagBackend'), t(R.isCloud() ? 'cloud.diagBackendVal' : 'labs.diagBackendVal')) +
-            kv(t('labs.diagStorage'), t(R.isCloud() ? 'cloud.diagStorageVal' : 'labs.diagStorageVal')) +
+            kv(t('labs.diagBackend'), t(cl0 ? 'cloud.diagBackendVal' : 'labs.diagBackendVal')) +
+            kv(t('labs.diagStorage'), t(cl0 ? (tg ? 'cloud.diagStorageTgVal' : 'cloud.diagStorageVal') : 'labs.diagStorageVal')) +
             kv(t('labs.diagVersion'), t('labs.diagVersionVal')) +
           '</div>' +
         '</div>' +
@@ -807,7 +810,7 @@
     const cl = R.isCloud();
     const rows = [
       ['version', cl ? 'cloud.versionVal' : 'about.versionVal'], ['owner', 'owner'],
-      ['storage', cl ? 'cloud.storageVal' : 'about.storageVal'], ['host', 'hostVal'],
+      ['storage', cl ? (R.isTelegram() ? 'cloud.storageTgVal' : 'cloud.storageVal') : 'about.storageVal'], ['host', 'hostVal'],
       ['backend', cl ? 'cloud.backendVal' : 'about.backendVal']
     ].map((p) => '<div class="about-row"><span>' + esc(t('about.' + p[0])) + '</span><b>' + esc(t(p[1].indexOf('.') >= 0 ? p[1] : 'about.' + p[1])) + '</b></div>').join('');
     el.innerHTML =

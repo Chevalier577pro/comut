@@ -29,6 +29,7 @@
   let lastPhotoSent = '';
   let lastServerPhoto = '';
   let serverSnap = null;
+  let serverStorage = '';
   let expired = false;
 
   function lsGet(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
@@ -69,6 +70,7 @@
     if (!snap || !snap.user) return;
     if (!holder) return;
     serverSnap = snap;
+    serverStorage = snap.storage === 'telegram' ? 'telegram' : 'disk';
     const r = renderSnap(snap);
     const cur = holder.state;
     cur.onboarded = true;
@@ -162,7 +164,7 @@
   function toast(msg, ms) { if (window.R && window.R.toast) window.R.toast(msg, ms || 2000); }
   function handle401() {
     const had = !!token;
-    token = ''; lsSet(TOKEN_KEY, null); lastPhotoSent = ''; lastProfileKey = ''; lastServerPhoto = '';
+    token = ''; lsSet(TOKEN_KEY, null); lastPhotoSent = ''; lastProfileKey = ''; lastServerPhoto = ''; serverStorage = '';
     if (had) toast(C.t('cloud.expired'), 2400);
     if (typeof CLOUD.onUnauthorized === 'function') {
       try { CLOUD.onUnauthorized(); } catch (e) { /* ignore */ }
@@ -176,6 +178,7 @@
     get expired() { return expired; },
     get returning() { return lsGet(SEEN_KEY) === '1'; },
     get lastSync() { return lastSync; },
+    get storage() { return serverStorage; },
     get snapshot() { return serverSnap; },
     setSnapshot(raw) { serverSnap = raw; },
     absUrl,
@@ -244,7 +247,7 @@
     },
     async logout() {
       try { await request('POST', '/api/auth/logout', { body: {} }); } catch (e) { /* ignore */ }
-      token = ''; lsSet(TOKEN_KEY, null); serverSnap = null; lastProfileKey = ''; lastPhotoSent = ''; lastServerPhoto = '';
+      token = ''; lsSet(TOKEN_KEY, null); serverSnap = null; serverStorage = ''; lastProfileKey = ''; lastPhotoSent = ''; lastServerPhoto = '';
       try { sessionStorage.removeItem(ACTIVE_KEY); } catch (e) { /* ignore */ }
     },
 
