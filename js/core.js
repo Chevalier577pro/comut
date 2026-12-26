@@ -171,6 +171,9 @@
     } catch (e) { /* stockage indisponible : on reste en mémoire */ }
   }
   function save() {
+    // Mode cloud : les groupes et médias vivent sur le serveur ; seules les
+    // préférences locales et le profil (pseudo, bio, photo) sont synchronisés.
+    if (window.CLOUD && window.CLOUD.enabled) { window.CLOUD.save(); return; }
     try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
   }
   function reset() {

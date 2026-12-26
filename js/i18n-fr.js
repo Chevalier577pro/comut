@@ -313,5 +313,24 @@ window.COMUT_I18N.fr = {
     chip: "Favoris", btn: "Favori",
     noneTitle: "Aucun favori pour l'instant",
     noneSub: "Touchez l'étoile d'un média pour le retrouver ici."
+  },
+
+  cloud: {
+    offline: "Serveur injoignable. Vérifiez votre connexion.",
+    error: "Une erreur est survenue. Réessayez.",
+    rate: "Trop de tentatives. Patientez un instant.",
+    expired: "Session expirée. Reconnectez-vous.",
+    photoBig: "Photo trop lourde pour l'avatar (2 Mo max).",
+    checkNow: "Vérifier si je suis accepté",
+    pendingStill: "Votre demande est toujours en attente d'approbation.",
+    uploadNote: "Vos médias sont envoyés à votre serveur Comut et restent privés dans votre groupe.",
+    storageTitle: "Stockage Comut",
+    storageSub: "Les médias sont enregistrés sur votre propre serveur, dans un dossier privé par groupe.",
+    diagBackendVal: "Serveur Comut (connecté)",
+    diagStorageVal: "Serveur Comut (auto-hébergé)",
+    versionVal: "1.0 · bêta",
+    storageVal: "Serveur Comut (auto-hébergé)",
+    backendVal: "Serveur Comut · comptes, groupes, médias",
+    aboutNote: "Connecté au backend Comut : vos données sont réelles et synchronisées avec le serveur."
   }
 };

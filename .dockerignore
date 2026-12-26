@@ -1,0 +1,9 @@
+# Fichiers inutiles dans l'image Docker du backend
+.git
+.github
+.opencode
+node_modules
+server/data
+server/.env
+tests
+*.log

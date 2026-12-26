@@ -5,7 +5,33 @@
 (function () {
   const $ = (id) => document.getElementById(id);
   const C = window.C, R = window.R, t = C.t;
+  const CL = window.CLOUD;
   const app = $('app');
+  const cloudOn = () => !!(CL && CL.enabled);
+  function cloudDone(r, opts) {
+    if (!r) return;
+    R.applyI18n();
+    R.renderNames();
+    if (C.myGroups().length) enterApp((opts && opts.tab) || 'media');
+    else { showView('view-group'); showGroupStep('choose'); R.renderGroupSheet(); }
+  }
+  function cloudRefreshUI() {
+    if (!cloudOn() || !CL.token) return;
+    CL.refresh({ quiet: true }).then((ok) => {
+      if (!ok) return;
+      R.applyI18n(); R.renderNames();
+      if ($('view-main').classList.contains('active')) {
+        R.renderTopbar(); R.renderPinnedBar(C.activeGroup());
+        if (currentTab === 'media') R.renderMedia();
+        else if (currentTab === 'shorts') R.renderShorts();
+        else if (currentTab === 'music') R.renderMusic();
+        else if (currentTab === 'account') R.renderAccount();
+        if ($('ov-viewer').classList.contains('open') && R.viewerId) R.renderViewer();
+        if ($('ov-owner').classList.contains('open')) R.renderOwner();
+      }
+      R.renderGroupSheet();
+    });
+  }
 
   const DEFAULT_BIO = "Créateur de Comut ✨ J'aime les montagnes, les pizzas et le code propre.";
   const DEFAULT_STATUS = 'En train de construire Comut 🚀';
@@ -46,7 +72,14 @@
     if (step === 'tuto') { R.tutoIdx = 0; R.tutoDir = 1; renderOnbTuto(); }
     if (step === 'auth') renderAuth();
   }
+  function resetPendingBtn() {
+    const b = $('demoApproveBtn');
+    if (!b) return;
+    if (cloudOn()) { b.dataset.action = 'cloud-check-pending'; b.dataset.i18n = 'cloud.checkNow'; b.textContent = t('cloud.checkNow'); }
+    else { b.dataset.action = 'demo-approve'; b.dataset.i18n = 'group.demoApprove'; b.textContent = t('group.demoApprove'); }
+  }
   function showGroupStep(step) {
+    if (step === 'pending') resetPendingBtn();
     document.querySelectorAll('#view-group .group-step').forEach((s) => {
       const on = s.dataset.gstep === step;
       s.classList.toggle('active', on);
@@ -68,6 +101,8 @@
   }
   function switchTab(tab) {
     if (tab !== 'music' && R.player.playing) R.player.playing = false;
+    if (tab !== 'music' && R.musicAudio) { try { R.musicAudio.pause(); } catch (e) { /* ignore */ } }
+    if (tab !== 'shorts') document.querySelectorAll('#shortsFeed video.short-media').forEach((v) => { try { v.pause(); } catch (e) { /* ignore */ } });
     const order = ['media', 'shorts', 'music', 'account'];
     const prevIdx = order.indexOf(currentTab), nextIdx = order.indexOf(tab);
     const dir = (prevIdx >= 0 && nextIdx >= 0 && nextIdx < prevIdx) ? -1 : 1;
@@ -88,7 +123,7 @@
       }
     });
     if (tab === 'media') R.renderMedia();
-    else if (tab === 'shorts') { R.shortUI = { id: null, paused: false, speed2x: false }; R.renderShorts(); }
+    else if (tab === 'shorts') { R.shortUI = { id: null, paused: false, speed2x: false }; R.renderShorts(); if (cloudOn()) setTimeout(paintShortState, 60); }
     else if (tab === 'music') R.renderMusic();
     else if (tab === 'account') R.renderAccount();
     const pages = document.querySelector('.pages');
@@ -205,6 +240,30 @@
     if (pass.length < 6) return R.toast(t('auth.errPass'));
     if (authMode === 'signup' && pass !== pass2) return R.toast(t('auth.errMatch'));
     if (!captchaOK) return R.toast(t('auth.errCaptcha'));
+    if (cloudOn()) {
+      const btn = $('authSubmit');
+      if (btn && btn.dataset.busy) return;
+      if (btn) { btn.dataset.busy = '1'; btn.disabled = true; }
+      const done = () => { if (btn) { delete btn.dataset.busy; btn.disabled = false; } };
+      const p = authMode === 'signup' ? CL.signup(pseudo, pass) : CL.login(pseudo, pass);
+      p.then(() => {
+        done();
+        resetCaptcha();
+        pendingGroupId = null;
+        R.applyI18n(); R.renderNames();
+        R.toast(t('auth.welcome', { name: pseudo }));
+        if (C.myGroups().length) { ensureActiveGroup(); enterApp('media'); }
+        else { showView('view-group'); showGroupStep('choose'); R.renderGroupSheet(); }
+        CL.startPolling(15000);
+      }).catch((e) => {
+        done();
+        resetCaptcha();
+        if (e && e.status === 429) return R.toast(t('cloud.rate'));
+        if (e && e.code === 'OFFLINE') return R.toast(t('cloud.offline'));
+        R.toast((e && e.serverMessage) || t('cloud.error'));
+      });
+      return;
+    }
     const s = C.state;
     const prevName = s.user.name;
     s.user.name = pseudo;
@@ -223,6 +282,24 @@
     else { showView('view-group'); showGroupStep('choose'); R.renderGroupSheet(); }
   }
   function doLogout() {
+    if (cloudOn()) {
+      CL.stopPolling();
+      const finish = () => {
+        closeAllOverlays(); closeSheet();
+        if (R.stopMusicAudio) R.stopMusicAudio();
+        R.stopShortVideos && R.stopShortVideos();
+        const s = C.state;
+        s.groups = []; s.activeGroupId = null;
+        authMode = 'login';
+        $('authPseudo').value = ''; $('authPass').value = ''; $('authPass2').value = '';
+        resetCaptcha();
+        showView('view-onboarding');
+        showOnbStep('auth');
+        R.toast(t('auth.loggedOut'));
+      };
+      CL.logout().then(finish).catch(finish);
+      return;
+    }
     C.state.onboarded = false;
     C.save();
     authMode = 'login';
@@ -242,6 +319,26 @@
   function createGroup() {
     const name = $('groupNameInput').value.trim();
     if (name.length < 2) return R.toast(t('group.errName'));
+    if (cloudOn()) {
+      const btn = $('createGroupBtn');
+      if (btn && btn.dataset.busy) return;
+      if (btn) { btn.dataset.busy = '1'; btn.disabled = true; }
+      CL.createGroup(name, groupDraftEmoji).then((r) => {
+        if (btn) { delete btn.dataset.busy; btn.disabled = false; }
+        if (r && r.groupId) CL.setActiveGroup(r.groupId);
+        const g = C.activeGroup();
+        $('groupNameInput').value = '';
+        groupDraftEmoji = C.EMOJIS[0];
+        buildEmojiPick();
+        if (g) R.toast(t('group.created', { name: g.name, code: g.code }));
+        pendingGroupId = null;
+        enterApp('media');
+      }).catch((e) => {
+        if (btn) { delete btn.dataset.busy; btn.disabled = false; }
+        CL.fail(e);
+      });
+      return;
+    }
     const s = C.state, u = s.user;
     let code = C.genCode();
     while (s.groups.some((g) => C.stripCode(g.code) === C.stripCode(code))) code = C.genCode();
@@ -267,6 +364,33 @@
     const s = C.state, u = s.user;
     const code = C.stripCode($('groupCodeInput').value);
     if (code.length !== 9) return R.toast(t('group.errCode'));
+    if (cloudOn()) {
+      const btn = $('joinGroupBtn');
+      if (btn && btn.dataset.busy) return;
+      if (btn) { btn.dataset.busy = '1'; btn.disabled = true; }
+      CL.joinGroup(code).then((r) => {
+        if (btn) { delete btn.dataset.busy; btn.disabled = false; }
+        $('groupCodeInput').value = '';
+        const joined = r && r.snapshot ? r.snapshot.groups.find((x) => x.id === r.groupId) : null;
+        const gname = joined ? joined.name : '';
+        if (r && r.pending) {
+          pendingGroupId = r.groupId;
+          showGroupStep('pending');
+          R.toast(t('group.pendingSent', { name: gname }));
+        } else {
+          if (r && r.groupId) CL.setActiveGroup(r.groupId);
+          pendingGroupId = null;
+          resetPendingBtn();
+          R.toast(t('group.joined', { name: gname }));
+          enterApp('media');
+        }
+        R.renderGroupSheet();
+      }).catch((e) => {
+        if (btn) { delete btn.dataset.busy; btn.disabled = false; }
+        CL.fail(e);
+      });
+      return;
+    }
     const g = s.groups.find((x) => C.stripCode(x.code) === code);
     if (!g) return R.toast(t('group.errNotFound'));
     if (C.myMember(g)) return R.toast(t('group.errAlready'));
@@ -301,6 +425,17 @@
     const m = g && g.media.find((x) => x.id === id);
     if (!m) return;
     if (!R.canPin(g)) return pinDenied();
+    if (cloudOn()) {
+      CL.togglePinMedia(g.id, id).then(() => {
+        const m2 = findMedia(id);
+        if (!m2) return;
+        R.toast(t(m2.pinned ? 'pin.mediaOn' : 'pin.mediaOffToast'), 1400);
+        R.renderMedia();
+        if ($('ov-viewer').classList.contains('open') && R.viewerId === id) R.renderViewer();
+        if (currentTab === 'shorts') R.renderShorts();
+      }).catch((e) => CL.fail(e));
+      return;
+    }
     m.pinned = !m.pinned;
     if (m.pinned) m.pinnedAt = Date.now(); else delete m.pinnedAt;
     C.save();
@@ -315,18 +450,23 @@
     if (!R.canPin(g)) return pinDenied();
     const c = m.comments[idx];
     if (!c) return;
+    if (cloudOn()) {
+      CL.togglePinComment(g.id, mediaId, c.id).then(() => {
+        const m2 = findMedia(mediaId);
+        const c2 = m2 && m2.comments.find((x) => x.id === c.id);
+        if (c2) R.toast(t(c2.pinned ? 'pin.commentOn' : 'pin.commentOffToast'), 1400);
+        R.renderCommentsSheet(mediaId, true);
+        if ($('ov-viewer').classList.contains('open') && R.viewerId === mediaId) R.renderViewer();
+      }).catch((e) => CL.fail(e));
+      return;
+    }
     c.pinned = !c.pinned;
     C.save();
     R.toast(t(c.pinned ? 'pin.commentOn' : 'pin.commentOffToast'), 1400);
     R.renderCommentsSheet(mediaId, true);
     if ($('ov-viewer').classList.contains('open') && R.viewerId === mediaId) R.renderViewer();
   }
-  function toggleFavorite(id) {
-    const m = findMedia(id);
-    if (!m) return null;
-    m.favorite = !m.favorite;
-    if (m.favorite) m.favAt = Date.now(); else delete m.favAt;
-    C.save();
+  function favoriteUI(m, id) {
     R.toast(t(m.favorite ? 'fav.on' : 'fav.off'), 1400);
     document.querySelectorAll('[data-action="fav-media:' + id + '"]').forEach((b) => {
       const on = !!m.favorite;
@@ -343,6 +483,23 @@
     }
     return m;
   }
+  function toggleFavorite(id) {
+    const m = findMedia(id);
+    if (!m) return null;
+    const g = C.activeGroup();
+    if (cloudOn()) {
+      if (!g) return null;
+      CL.toggleFavorite(g.id, id).then(() => {
+        const m2 = findMedia(id);
+        if (m2) favoriteUI(m2, id);
+      }).catch((e) => CL.fail(e));
+      return m;
+    }
+    m.favorite = !m.favorite;
+    if (m.favorite) m.favAt = Date.now(); else delete m.favAt;
+    C.save();
+    return favoriteUI(m, id);
+  }
   function openPinText() {
     const g = C.activeGroup();
     if (!g) return;
@@ -358,6 +515,16 @@
     if (!R.canPin(g)) return pinDenied();
     const val = (ta ? ta.value : R.pinTextDraft || '').trim();
     if (!val) return R.toast(t('pin.textErr'));
+    if (cloudOn()) {
+      CL.setPinnedText(g.id, val.slice(0, 180)).then(() => {
+        R.pinTextDraft = null;
+        closeSheet();
+        R.renderMedia();
+        R.renderTopbar();
+        R.toast(t('pin.textOn'), 1500);
+      }).catch((e) => CL.fail(e));
+      return;
+    }
     g.pinnedText = val.slice(0, 180);
     g.pinnedTextBy = C.state.user.name;
     R.pinTextDraft = null;
@@ -370,6 +537,16 @@
     const g = C.activeGroup();
     if (!g) return;
     if (!R.canPin(g)) return pinDenied();
+    if (cloudOn()) {
+      CL.setPinnedText(g.id, '').then(() => {
+        R.pinTextDraft = null;
+        if ($('sheet-pintext').classList.contains('open')) closeSheet();
+        R.renderMedia();
+        R.renderTopbar();
+        R.toast(t('pin.textOff'), 1400);
+      }).catch((e) => CL.fail(e));
+      return;
+    }
     g.pinnedText = ''; g.pinnedTextBy = '';
     R.pinTextDraft = null;
     C.save();
@@ -378,6 +555,20 @@
     R.toast(t('pin.textOff'), 1400);
   }
   function approveMine(groupId) {
+    if (cloudOn()) {
+      const id = groupId || pendingGroupId;
+      if (!CL.token) return R.toast(t('cloud.offline'));
+      CL.refresh({ quiet: false }).then((ok) => {
+        if (!ok) return R.toast(t(CL.reachable ? 'cloud.error' : 'cloud.offline'));
+        const g = C.state.groups.find((x) => x.id === id);
+        if (!g || !C.myMember(g)) return R.toast(t('cloud.pendingStill'));
+        const s = C.state;
+        s.activeGroupId = g.id; pendingGroupId = null;
+        R.toast(t('group.approved', { name: g.name }));
+        enterApp('media');
+      });
+      return;
+    }
     const s = C.state, u = s.user;
     const g = s.groups.find((x) => x.id === groupId) || s.groups.find((x) => x.id === pendingGroupId);
     if (!g) return;
@@ -392,6 +583,18 @@
     enterApp('media');
   }
   function cancelPending() {
+    if (cloudOn()) {
+      const id = pendingGroupId || ((C.state.groups.find((x) => x.pendingMine) || {}).id);
+      const done = () => {
+        pendingGroupId = null;
+        showGroupStep('choose');
+        R.toast(t('group.cancelled'));
+        R.renderGroupSheet();
+      };
+      if (!id || !CL.token) { done(); return; }
+      CL.cancelRequest(id).then(done).catch((e) => CL.fail(e));
+      return;
+    }
     const s = C.state, u = s.user;
     const g = s.groups.find((x) => x.id === pendingGroupId);
     if (g) { g.requests = g.requests.filter((r) => !(r.mine && r.name === u.name)); }
@@ -404,8 +607,10 @@
     const s = C.state;
     if (!s.groups.some((g) => g.id === id && C.myMember(g))) return;
     s.activeGroupId = id;
+    if (cloudOn()) CL.setActiveGroup(id);
     C.save();
     R.player.playing = false; R.player.currentId = null; R.player.elapsed = 0;
+    if (R.stopMusicAudio) R.stopMusicAudio();
     closeSheet();
     R.renderTopbar();
     if ($('view-main').classList.contains('active')) switchTab(currentTab); else enterApp(currentTab);
@@ -470,7 +675,7 @@
     else { R.renderMembersSheet(g.id); openSheet('sheet-admin'); }
   }
   function emptyUpload(kind) {
-    return { kind: kind || 'photo', file: '', title: '', desc: '', zip: null, zipName: '', zipBusy: false };
+    return { kind: kind || 'photo', file: '', blob: null, title: '', desc: '', zip: null, zipName: '', zipBusy: false, zipBuffer: null, zipDemo: false };
   }
   function openUpload() {
     const g = C.activeGroup();
@@ -505,9 +710,25 @@
     const g = C.activeGroup();
     return g ? g.media.find((x) => x.id === id) : null;
   }
+  function likeUI(m, id) {
+    const shortEl = document.querySelector('.short[data-short="' + id + '"] .rail-btn.like');
+    if (shortEl) { shortEl.classList.toggle('liked', !!m.liked); const sp = shortEl.querySelector('span'); if (sp) sp.textContent = m.likes; }
+    if ($('ov-viewer').classList.contains('open') && R.viewerId === id) R.renderViewer();
+    if (currentTab === 'music' && m.kind === 'music') R.renderMusic();
+    if (currentTab === 'media') R.renderMedia();
+  }
   function toggleLike(id) {
     const m = findMedia(id);
     if (!m) return null;
+    const g = C.activeGroup();
+    if (cloudOn()) {
+      if (!g) return null;
+      CL.toggleLike(g.id, id).then(() => {
+        const m2 = findMedia(id);
+        if (m2) likeUI(m2, id);
+      }).catch((e) => CL.fail(e));
+      return m;
+    }
     m.liked = !m.liked;
     m.likes = Math.max(0, m.likes + (m.liked ? 1 : -1));
     C.save();
@@ -518,6 +739,10 @@
     const m = g && g.media.find((x) => x.id === id);
     if (!m) return;
     if (g.shareEnabled === false) return R.toast(t('viewer.sharedOff'));
+    if (cloudOn()) {
+      CL.shareMedia(g.id, id).then(() => R.toast(t('viewer.sharedOn'))).catch((e) => CL.fail(e));
+      return;
+    }
     m.shares = (m.shares || 0) + 1;
     C.save();
     R.toast(t('viewer.sharedOn'));
@@ -532,6 +757,22 @@
     const m = g && g.media.find((x) => x.id === R.sheetMediaId);
     if (!m) return;
     if (g.commentsEnabled === false) return R.toast(t('viewer.commentsDisabled'));
+    if (cloudOn()) {
+      if (inp.dataset.busy) return;
+      inp.dataset.busy = '1';
+      CL.addComment(g.id, m.id, text).then(() => {
+        delete inp.dataset.busy;
+        const m2 = findMedia(m.id);
+        if (!m2) return;
+        R.renderCommentsSheet(m2.id);
+        R.toast(t('viewer.posted'));
+        const ni = $('commentInput');
+        if (ni) ni.focus();
+        if ($('ov-viewer').classList.contains('open') && R.viewerId === m2.id) R.renderViewer();
+        if (currentTab === 'shorts') R.renderShorts();
+      }).catch((err) => { delete inp.dataset.busy; CL.fail(err); });
+      return;
+    }
     const u = C.state.user;
     m.comments.push({ id: C.uid('c'), name: u.name, emoji: u.emoji, color: u.color, text, time: 'now', pinned: false });
     C.save();
@@ -566,6 +807,23 @@
     btn.querySelector('.progress-fill').style.width = '100%';
     const kind = u.kind;
     const snapshot = { title: u.title.trim(), desc: u.desc.trim(), file: u.file };
+    if (cloudOn()) {
+      const blob = (u.blob && u.file === u.blob.name) ? u.blob : null;
+      const realName = blob ? blob.name : u.file;
+      const finish = () => {
+        closeSheet();
+        R.upload = emptyUpload('photo');
+        R.toast(t('upload.uploadDone'));
+        switchTab('media');
+      };
+      CL.uploadMedia(g.id, kind, snapshot.title, snapshot.desc, blob, realName, !blob).then(finish).catch((e) => {
+        delete btn.dataset.busy; btn.disabled = false;
+        btn.querySelector('.btn-label').textContent = t('upload.publish');
+        btn.querySelector('.progress-fill').style.width = '0%';
+        CL.fail(e);
+      });
+      return;
+    }
     setTimeout(() => {
       if (!g) return;
       const user = C.state.user;
@@ -587,9 +845,9 @@
   function demoZipArchive() {
     if (!window.ComutZip) return R.toast(t('upload.zipError'));
     const buffer = window.ComutZip.demoZip();
-    applyZipBuffer(buffer, t('upload.zipDemoFile'));
+    applyZipBuffer(buffer, t('upload.zipDemoFile'), true);
   }
-  function applyZipBuffer(buffer, name) {
+  function applyZipBuffer(buffer, name, isDemo) {
     const u = R.upload;
     try {
       const res = window.ComutZip.parse(buffer);
@@ -597,6 +855,8 @@
       u.zipName = name;
       u.file = name;
       u.zipBusy = false;
+      u.zipDemo = !!isDemo;
+      u.zipBuffer = isDemo ? null : buffer;
       R.renderUploadSheet();
       if (!res.items.length) R.toast(t('upload.zipEmpty'));
       else R.toast(t('upload.zipAnalyzed'), 2000);
@@ -615,9 +875,11 @@
     u.zipName = file.name;
     u.file = file.name;
     u.zip = null;
+    u.zipBuffer = null;
+    u.zipDemo = false;
     u.zipBusy = true;
     R.renderUploadSheet();
-    const finish = (buf) => { setTimeout(() => { if (R.upload === u) applyZipBuffer(buf, file.name); }, 320); };
+    const finish = (buf) => { setTimeout(() => { if (R.upload === u) applyZipBuffer(buf, file.name, false); }, 320); };
     if (file.arrayBuffer) file.arrayBuffer().then(finish).catch(() => { u.zipBusy = false; R.renderUploadSheet(); R.toast(t('upload.zipError')); });
     else {
       const fr = new FileReader();
@@ -638,6 +900,33 @@
     btn.disabled = true;
     btn.textContent = t('upload.zipPublishing');
     const snapshot = u.zip.items.slice();
+    if (cloudOn()) {
+      const zipDemo = !!u.zipDemo;
+      const zipBuf = u.zipBuffer || null;
+      const zipName = u.zipName;
+      const resetBtn = () => { delete btn.dataset.busy; btn.disabled = false; btn.textContent = t('upload.zipConfirm'); };
+      (async () => {
+        let ok = 0;
+        for (const it of snapshot) {
+          btn.textContent = t('upload.zipPublishing') + ' ' + (ok + 1) + '/' + snapshot.length;
+          let blob = null;
+          if (!zipDemo && zipBuf) {
+            try { blob = await window.ComutZip.extract(zipBuf, it.path); } catch (e) { blob = null; }
+          }
+          await CL.uploadMedia(g.id, it.kind, it.title, '', blob, (blob && it.name) || it.name, !blob);
+          ok++;
+        }
+        closeSheet();
+        R.upload = emptyUpload('photo');
+        R.toast(t('upload.zipPublished', { n: ok }), 2400);
+        switchTab('media');
+      })().catch((e) => {
+        resetBtn();
+        CL.fail(e);
+      });
+      void zipName;
+      return;
+    }
     setTimeout(() => {
       const user = C.state.user;
       const emojis = { photo: ['🖼️', '🌅', '📸', '🏞️', '🎇'], video: ['🎬', '🎥', '📹', '🎞️'], music: ['🎵', '🎶', '🎧', '🎼', '🎷'] };
@@ -678,6 +967,16 @@
     const photo = R.isPhoto(d.photo) ? d.photo : '';
     s.user.emoji = d.emoji; s.user.color = d.color; s.user.name = name; s.user.photo = photo;
     s.user.bio = d.bio.trim(); s.user.status = d.status.trim();
+    if (cloudOn()) {
+      C.save();
+      R.profileDraft = null;
+      closeSheet();
+      R.renderNames();
+      R.renderTopbar();
+      if ($('view-main').classList.contains('active')) switchTab(currentTab);
+      R.toast(t('prof.saved'));
+      return;
+    }
     if (name !== old) {
       s.groups.forEach((g) => {
         if (g.owner === old) g.owner = name;
@@ -744,11 +1043,51 @@
     R.player.currentId = n.id; R.player.elapsed = 0; R.player.playing = true;
     R.renderMusic();
   }
+  /* ---------- Lecture réelle (mode cloud) : audio du mini-lecteur ---------- */
+  R.musicAudio = null;
+  R.stopMusicAudio = function () {
+    const a = document.getElementById('comutMusicAudio');
+    if (a) { try { a.pause(); } catch (e) { /* ignore */ } a.remove(); }
+    R.musicAudio = null;
+  };
+  R.afterRenderMusic = function (cur) {
+    const src = (cloudOn() && cur) ? R.mediaUrl(cur, false) : '';
+    if (!src) { R.stopMusicAudio(); return; }
+    let audio = document.getElementById('comutMusicAudio');
+    if (!audio) {
+      audio = document.createElement('audio');
+      audio.id = 'comutMusicAudio';
+      audio.preload = 'metadata';
+      audio.hidden = true;
+      document.body.appendChild(audio);
+    }
+    R.musicAudio = audio;
+    if (audio.dataset.mid !== cur.id) {
+      audio.dataset.mid = cur.id;
+      audio.src = src;
+      audio.playbackRate = 1;
+    }
+    audio.onended = () => { if (R.player.currentId === cur.id) nextTrack(); };
+    audio.ontimeupdate = () => { if (currentTab === 'music') R.updateMusicProgress(); };
+    if (R.player.playing) {
+      audio.playbackRate = 1;
+      const p = audio.play();
+      if (p && p.catch) p.catch(() => { /* autoplay bloqué ou flux indisponible */ });
+    } else {
+      try { audio.pause(); } catch (e) { /* ignore */ }
+    }
+  };
   function tick() {
     if (!R.player.playing || !R.player.currentId) return;
     const tracks = musicTracks();
     const cur = tracks.find((x) => x.id === R.player.currentId);
     if (!cur) { R.player.playing = false; return; }
+    // Fichier réel : c'est l'élément <audio> qui pilote la progression et la fin de piste.
+    const audio = R.musicAudio;
+    if (cloudOn() && audio && audio.dataset.mid === cur.id && R.mediaUrl(cur, false)) {
+      if (currentTab === 'music') R.updateMusicProgress();
+      return;
+    }
     R.player.elapsed++;
     if (R.player.elapsed >= R.trackDur(cur.id)) { nextTrack(); return; }
     if (currentTab === 'music') R.updateMusicProgress();
@@ -757,10 +1096,23 @@
   /* ============================================================
      Owner
      ============================================================ */
-  function ownerAccept(name, accept) {
+  function ownerAccept(nameOrId, accept) {
     const g = C.activeGroup();
-    const i = g.requests.findIndex((r) => r.name === name);
+    if (!g) return;
+    if (cloudOn()) {
+      const r0 = g.requests.find((r) => r.name === nameOrId || r.id === nameOrId);
+      if (!r0) return;
+      const label = r0.name;
+      const p = accept ? CL.acceptRequest(g.id, r0.id) : CL.rejectRequest(g.id, r0.id);
+      p.then(() => {
+        R.toast(t(accept ? 'owner.approved' : 'owner.rejected', { name: label }));
+        R.renderOwner(); R.renderTopbar();
+      }).catch((e) => CL.fail(e));
+      return;
+    }
+    const i = g.requests.findIndex((r) => r.name === nameOrId);
     if (i < 0) return;
+    const name = nameOrId;
     const r = g.requests.splice(i, 1)[0];
     if (accept) {
       g.members.push({ name: r.name, emoji: r.emoji, color: r.color, photo: R.isPhoto(r.photo) ? r.photo : '', role: 'member', muted: false, perms: {}, joined: 'now' });
@@ -776,6 +1128,14 @@
     const g = C.activeGroup();
     const m = g.members.find((x) => x.name === name);
     if (!m || m.role === 'owner') return;
+    if (cloudOn()) {
+      const makeAdmin = m.role !== 'admin';
+      CL.setRole(g.id, m.id, makeAdmin ? 'admin' : 'member').then(() => {
+        R.toast(t(makeAdmin ? 'owner.adminGiven' : 'owner.adminRemoved', { name }));
+        R.renderOwner();
+      }).catch((e) => CL.fail(e));
+      return;
+    }
     if (m.role === 'admin') { m.role = 'member'; m.perms = {}; R.toast(t('owner.adminRemoved', { name })); }
     else { m.role = 'admin'; m.perms = { members: true, media: true, group: false }; R.toast(t('owner.adminGiven', { name })); }
     C.save();
@@ -785,6 +1145,14 @@
     const g = C.activeGroup();
     const m = g.members.find((x) => x.name === name);
     if (!m || m.role === 'owner') return;
+    if (cloudOn()) {
+      CL.toggleMute(g.id, m.id).then(() => {
+        const m2 = (C.activeGroup() || { members: [] }).members.find((x) => x.name === name);
+        R.toast(t(m2 && m2.muted ? 'owner.muted' : 'owner.unmuted', { name }));
+        R.renderOwner();
+      }).catch((e) => CL.fail(e));
+      return;
+    }
     m.muted = !m.muted;
     C.save();
     R.toast(t(m.muted ? 'owner.muted' : 'owner.unmuted', { name }));
@@ -794,6 +1162,13 @@
     const g = C.activeGroup();
     const m = g.members.find((x) => x.name === name);
     if (!m || m.role === 'owner' || m.name === C.state.user.name) return;
+    if (cloudOn()) {
+      CL.kickMember(g.id, m.id).then(() => {
+        R.toast(t('owner.kicked', { name }));
+        R.renderOwner();
+      }).catch((e) => CL.fail(e));
+      return;
+    }
     g.members = g.members.filter((x) => x.name !== name);
     C.save();
     R.toast(t('owner.kicked', { name }));
@@ -803,6 +1178,13 @@
     const g = C.activeGroup();
     const m = g.members.find((x) => x.name === name && x.role === 'admin');
     if (!m) return;
+    if (cloudOn()) {
+      CL.togglePerm(g.id, m.id, perm).then(() => {
+        R.toast(t('owner.permUpdated'), 1200);
+        R.renderOwner();
+      }).catch((e) => CL.fail(e));
+      return;
+    }
     m.perms = m.perms || {};
     m.perms[perm] = !m.perms[perm];
     C.save();
@@ -812,6 +1194,22 @@
   function confirmDanger(kind) {
     const s = C.state, g = C.activeGroup(), u = s.user;
     if (!g) return;
+    if (cloudOn()) {
+      const done = (deleted) => {
+        R.ownerDangerConfirm = null;
+        closeOverlay('ov-owner');
+        const left = deleted ? C.myGroups().length : false;
+        R.toast(t(deleted ? (C.myGroups().length ? 'owner.deleted' : 'owner.lastGroupDeleted') : (C.myGroups().length ? 'owner.left' : 'owner.lastGroupLeft')));
+        if (C.myGroups().length) { ensureActiveGroup(); enterApp('account'); }
+        else { s.activeGroupId = null; CL.setActiveGroup(''); showView('view-group'); showGroupStep('choose'); R.renderGroupSheet(); }
+      };
+      if (kind === 'delete') {
+        CL.deleteGroup(g.id).then(() => done(true)).catch((e) => CL.fail(e));
+      } else if (kind === 'leave') {
+        CL.leaveGroup(g.id).then(() => done(false)).catch((e) => CL.fail(e));
+      }
+      return;
+    }
     if (kind === 'delete') {
       s.groups = s.groups.filter((x) => x.id !== g.id);
       R.ownerDangerConfirm = null;
@@ -868,29 +1266,31 @@
         R.toast(t(s.demoEco ? 'themes.autoOn' : 'themes.autoOff'));
         break;
       case 'shareEnabled':
-        if (!g) return;
-        g.shareEnabled = g.shareEnabled === false;
-        C.save(); R.toast(t(g.shareEnabled ? 'owner.shareOnToast' : 'owner.shareOffToast')); R.renderOwner();
-        break;
       case 'downloadEnabled':
-        if (!g) return;
-        g.downloadEnabled = g.downloadEnabled === false;
-        C.save();
-        R.toast(t(g.downloadEnabled ? 'owner.downloadOnToast' : 'owner.downloadOffToast'));
-        R.renderOwner();
-        if ($('ov-viewer').classList.contains('open') && R.viewerId) R.renderViewer();
-        if (currentTab === 'shorts') R.renderShorts();
-        break;
       case 'commentsEnabled':
+      case 'approvalEnabled': {
         if (!g) return;
-        g.commentsEnabled = g.commentsEnabled === false;
-        C.save(); R.toast(t(g.commentsEnabled ? 'owner.commentsOnToast' : 'owner.commentsOffToast')); R.renderOwner();
+        const field = key === 'approvalEnabled' ? 'approval' : key;
+        const next = g[field] === false;
+        const applyLocal = () => {
+          const g2 = C.activeGroup();
+          if (!g2) return;
+          R.renderOwner();
+          if (field === 'downloadEnabled' && $('ov-viewer').classList.contains('open') && R.viewerId) R.renderViewer();
+          if (field === 'downloadEnabled' && currentTab === 'shorts') R.renderShorts();
+        };
+        const msgKey = field === 'shareEnabled' ? (next ? 'owner.shareOnToast' : 'owner.shareOffToast')
+          : field === 'downloadEnabled' ? (next ? 'owner.downloadOnToast' : 'owner.downloadOffToast')
+          : field === 'commentsEnabled' ? (next ? 'owner.commentsOnToast' : 'owner.commentsOffToast')
+          : (next ? 'owner.approvalOnToast' : 'owner.approvalOffToast');
+        if (cloudOn()) {
+          CL.updateSettings(g.id, { [field]: next }).then(() => { R.toast(t(msgKey)); applyLocal(); }).catch((e) => CL.fail(e));
+          return;
+        }
+        g[field] = next;
+        C.save(); R.toast(t(msgKey)); applyLocal();
         break;
-      case 'approvalEnabled':
-        if (!g) return;
-        g.approval = g.approval === false;
-        C.save(); R.toast(t(g.approval ? 'owner.approvalOnToast' : 'owner.approvalOffToast')); R.renderOwner();
-        break;
+      }
       case 'dataSaver':
         s.dataSaver = !s.dataSaver; C.save();
         R.toast(t(s.dataSaver ? 'labs.dataSaverOn' : 'labs.dataSaverOff')); R.renderLabsSheet();
@@ -929,6 +1329,7 @@
       case 'logout': doLogout(); break;
       case 'switch-group': switchGroup(arg); break;
       case 'demo-approve': approveMine(arg); break;
+      case 'cloud-check-pending': approveMine(arg || pendingGroupId); break;
       case 'open-owner': closeSheet(); openOwnerPanel(); break;
       case 'group-new': closeSheet(); showView('view-group'); showGroupStep('create'); break;
       case 'group-join-open': closeSheet(); showView('view-group'); showGroupStep('join'); break;
@@ -1034,6 +1435,13 @@
       case 'code-regen': {
         const g = C.activeGroup();
         if (!g) break;
+        if (cloudOn()) {
+          CL.regenCode(g.id).then((r) => {
+            R.renderOwner();
+            R.toast(t('owner.newCodeToast', { code: r && r.code ? r.code : '' }));
+          }).catch((err) => CL.fail(err));
+          break;
+        }
         const old = C.stripCode(g.code);
         let nc = C.genCode();
         while (C.stripCode(nc) === old || C.state.groups.some((x) => C.stripCode(x.code) === C.stripCode(nc))) nc = C.genCode();
@@ -1161,13 +1569,42 @@
   let shortLastTap = null;
   let shortPausedByTap = null;
 
+  R.stopShortVideos = function () {
+    document.querySelectorAll('#shortsFeed video.short-media').forEach((v) => { try { v.pause(); } catch (e) { /* ignore */ } v.dataset.want = '0'; });
+  };
   function paintShortState() {
     const ui = R.shortUI || {};
-    document.querySelectorAll('#shortsFeed .short').forEach((s) => {
+    const nodes = Array.prototype.slice.call(document.querySelectorAll('#shortsFeed .short'));
+    const feed = $('shortsFeed');
+    const fr = feed ? feed.getBoundingClientRect() : null;
+    let bestId = null, bestRatio = 0;
+    if (currentTab === 'shorts' && fr && fr.height > 0) {
+      nodes.forEach((s) => {
+        const r = s.getBoundingClientRect();
+        const vis = Math.min(r.bottom, fr.bottom) - Math.max(r.top, fr.top);
+        const ratio = Math.max(0, vis) / Math.max(1, Math.min(r.height, fr.height));
+        if (ratio > bestRatio) { bestRatio = ratio; bestId = s.dataset.short; }
+      });
+      if (bestRatio < 0.5) bestId = null;
+    }
+    nodes.forEach((s) => {
       const cur = ui.id && ui.id === s.dataset.short;
       const speed = !!(cur && ui.speed2x);
       s.classList.toggle('paused', !!(cur && ui.paused));
       s.classList.toggle('speed2x', speed);
+      if (currentTab !== 'shorts') return;
+      const vid = s.querySelector('video.short-media');
+      if (vid) {
+        const want = s.dataset.short === bestId && !(cur && ui.paused);
+        const rate = speed ? 2 : 1;
+        try {
+          if (vid.playbackRate !== rate) vid.playbackRate = rate;
+          if (want) {
+            if (vid.paused || vid.dataset.want !== '1') { const p = vid.play(); if (p && p.catch) p.catch(() => {}); }
+          } else if (!vid.paused || vid.dataset.want !== '0') vid.pause();
+          vid.dataset.want = want ? '1' : '0';
+        } catch (e) { /* ignore */ }
+      }
       let badge = s.querySelector('.speed-badge');
       if (speed) {
         if (!badge) {
@@ -1247,6 +1684,12 @@
   function bindShortGestures() {
     const feed = $('shortsFeed');
     if (!feed) return;
+    let raf = 0;
+    feed.addEventListener('scroll', () => {
+      if (!cloudOn()) return;
+      if (raf) return;
+      raf = requestAnimationFrame(() => { raf = 0; paintShortState(); });
+    }, { passive: true });
     feed.addEventListener('pointerdown', shortGestureDown);
     feed.addEventListener('pointermove', shortGestureMove);
     feed.addEventListener('pointerup', shortGestureEnd);
@@ -1359,6 +1802,19 @@
     $('viewerDownload').addEventListener('click', () => {
       const g = C.activeGroup();
       if (g && g.downloadEnabled === false) { R.toast(t('viewer.downloadOff')); return; }
+      if (cloudOn()) {
+        const m = g && g.media.find((x) => x.id === R.viewerId);
+        const url = m ? CL.fileUrl(g.id, m, true) : '';
+        if (url) {
+          const a = document.createElement('a');
+          a.href = url; a.download = (m.file && m.file.name) || 'fichier';
+          a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove();
+          R.toast(t('viewer.downloaded'));
+        } else {
+          R.toast(t('viewer.downloaded'));
+        }
+        return;
+      }
       R.toast(t('viewer.downloaded'));
     });
     // Démo
@@ -1366,6 +1822,11 @@
       b.addEventListener('click', () => demoJump(b.dataset.jump, b));
     });
     $('demoReset').addEventListener('click', () => {
+      if (cloudOn()) {
+        CL.stopPolling();
+        CL.logout().catch(() => {}).then(() => { C.reset(); location.hash = ''; location.reload(); });
+        return;
+      }
       C.reset();
       try { window.location.reload(); } catch (err) { location.href = location.pathname; }
     });
@@ -1397,7 +1858,7 @@
       const file = e.target.files && e.target.files[0];
       if (e.target.id === 'uploadFile' && file) {
         if (R.upload.kind === 'zip') readZipFile(file);
-        else { R.upload.file = file.name; R.renderUploadSheet(); }
+        else { R.upload.file = file.name; R.upload.blob = file; R.renderUploadSheet(); }
       } else if (e.target.id === 'profilePhotoFile' && file) {
         readProfilePhoto(file);
       }
@@ -1411,6 +1872,7 @@
      Connexion démo (Chevalier577)
      ============================================================ */
   function demoLogin() {
+    if (window.CLOUD && window.CLOUD.enabled) { showOnbStep('auth'); return; }
     const s = C.state;
     s.user.name = 'Chevalier577'; s.user.emoji = '😎'; s.user.color = 'g4';
     if (!s.user.bio) s.user.bio = DEFAULT_BIO;
@@ -1429,8 +1891,52 @@
   /* ============================================================
      Initialisation
      ============================================================ */
-  function init() {
-    C.load();
+  async function init() {
+    let cloud = false;
+    if (window.CLOUD) {
+      try { cloud = await window.CLOUD.init(C); } catch (e) { cloud = false; }
+    }
+    if (cloud) {
+      document.documentElement.classList.add('mode-cloud');
+      document.body.classList.add('mode-cloud');
+      CL.onSnapshot(function (raw, opts) {
+        R.applyI18n(); R.renderNames();
+        if (!C.state.onboarded) return;
+        R.renderGroupSheet();
+        if ($('view-main').classList.contains('active')) {
+          R.renderTopbar(); R.renderPinnedBar(C.activeGroup());
+          if (currentTab === 'media') R.renderMedia();
+          else if (currentTab === 'shorts') R.renderShorts();
+          else if (currentTab === 'music') R.renderMusic();
+          else if (currentTab === 'account') R.renderAccount();
+          if ($('ov-viewer').classList.contains('open') && R.viewerId) R.renderViewer();
+          if ($('ov-owner').classList.contains('open')) R.renderOwner();
+          if ($('sheet-comments').classList.contains('open') && R.sheetMediaId) R.renderCommentsSheet(R.sheetMediaId, true);
+          if ($('sheet-admin').classList.contains('open')) { const ga = C.activeGroup(); if (ga) R.renderMembersSheet(ga.id); }
+        }
+        if ($('view-group').classList.contains('active')) {
+          const pg = pendingGroupId && C.state.groups.find((x) => x.id === pendingGroupId);
+          if (pg && C.myMember(pg)) {
+            const id = pg.id; pendingGroupId = null;
+            R.toast(t('group.approved', { name: pg.name }));
+            C.state.activeGroupId = id; CL.setActiveGroup(id);
+            enterApp('media');
+          }
+        }
+      });
+      CL.onUnauthorized = function () {
+        CL.stopPolling();
+        closeAllOverlays(); closeSheet();
+        if (R.stopMusicAudio) R.stopMusicAudio();
+        if (R.stopShortVideos) R.stopShortVideos();
+        const s = C.state;
+        s.groups = []; s.activeGroupId = null; s.onboarded = false;
+        authMode = 'login';
+        showView('view-onboarding');
+        showOnbStep('auth');
+      };
+    }
+    if (!cloud) C.load();
     onbLang = C.state.lang || 'fr';
     C.applyTheme();
     R.applyI18n();
@@ -1438,6 +1944,7 @@
     markLangCard(onbLang);
     R.renderNames();
     R.renderGroupSheet();
+    resetPendingBtn();
     bindStatic();
     bindDelegated();
     C.initBattery(() => {
@@ -1447,7 +1954,15 @@
 
     if (!C.state.onboarded) {
       showView('view-onboarding');
-      showOnbStep('lang');
+      // Mode cloud : un visiteur déjà connu (session expirée ou déconnecté) arrive
+      // directement sur la connexion ; un tout nouvel arrivant voit d'abord la langue.
+      if (cloud && window.CLOUD && (window.CLOUD.expired || window.CLOUD.returning)) {
+        authMode = 'login';
+        showOnbStep('auth');
+        if (window.CLOUD.expired) R.toast(t('cloud.expired'), 2600);
+      } else {
+        showOnbStep('lang');
+      }
     } else if (C.myGroups().length) {
       ensureActiveGroup();
       showView('view-main');
@@ -1457,7 +1972,11 @@
       showView('view-group');
       showGroupStep('choose');
     }
+    if (cloud && CL.token) CL.startPolling(15000);
     setInterval(tick, 1000);
+    document.addEventListener('visibilitychange', () => {
+      if (cloud && !document.hidden && CL.token) { cloudRefreshUI(); }
+    });
 
     // PWA : service worker (utile une fois le site hébergé en HTTPS / GitHub Pages)
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
@@ -1467,12 +1986,12 @@
     // Accès direct à un écran via l'ancre (ex. index.html#themes)
     const hash = (location.hash || '').replace(/^#/, '');
     const jumps = ['onb-lang', 'tuto', 'auth', 'group', 'media', 'shorts', 'music', 'account', 'themes', 'owner', 'upload', 'viewer', 'comments', 'profile'];
-    if (hash && jumps.includes(hash)) {
+    if (!cloud && hash && jumps.includes(hash)) {
       const btn = document.querySelector('.demo-panel [data-jump="' + hash + '"]');
       demoJump(hash, btn);
     }
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { init(); });
   else init();
 })();

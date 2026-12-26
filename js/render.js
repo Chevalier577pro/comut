@@ -49,6 +49,17 @@
   R.roleBadge = (role) => '<span class="role-badge ' + role + '">' + esc(t('group.role' + role.charAt(0).toUpperCase() + role.slice(1))) + '</span>';
   R.canPin = (g) => !!(g && C.can('media', g));
 
+  /* ---------- Mode cloud : fichiers réels servis par le backend ---------- */
+  R.isCloud = () => !!(window.CLOUD && window.CLOUD.enabled);
+  R.mediaUrl = (m, dl) => (R.isCloud() && m && m.file && m.file.absUrl) ? window.CLOUD.fileUrl('', m, !!dl) : '';
+  R.cloudCover = function (m) {
+    const src = R.mediaUrl(m);
+    if (!src) return '';
+    if (m.kind === 'photo') return '<img class="cover-img" src="' + esc(src) + '" alt="" loading="lazy" decoding="async">';
+    if (m.kind === 'video') return '<video class="cover-vid" src="' + esc(src) + '" muted playsinline preload="metadata"></video><span class="cover-play">' + IC.play + '</span>';
+    return '';
+  };
+
   /* ---------- État runtime ---------- */
   R.player = { currentId: null, playing: false, elapsed: 0 };
   R.ownerTab = 'requests';
@@ -173,8 +184,10 @@
     grid.innerHTML = list.map((m, i) => {
       const h = m.tall ? 244 : heights[(i + m.id.length) % heights.length];
       const disc = m.kind === 'music' ? '<span class="disc"></span>' : '';
+      const cloudMedia = R.cloudCover(m);
       return '<article class="media-card' + (m.pinned ? ' is-pinned' : '') + '">' +
-        '<div class="cover ' + m.color + (m.tall ? ' tall' : '') + '" style="--h:' + h + 'px" data-action="open-media:' + m.id + '">' +
+        '<div class="cover ' + m.color + (m.tall ? ' tall' : '') + (cloudMedia ? ' has-media' : '') + '" style="--h:' + h + 'px" data-action="open-media:' + m.id + '">' +
+          cloudMedia +
           '<span class="glass-pill tl">' + R.kindIcon(m.kind) + ' ' + esc(R.kindLabel(m.kind)) + '</span>' +
           '<span class="glass-pill tr">' + IC.heart + ' ' + m.likes + '</span>' +
           '<button class="glass-pill fav-btn' + (m.favorite ? ' on' : '') + '" data-action="fav-media:' + m.id + '" aria-pressed="' + (m.favorite ? 'true' : 'false') + '" aria-label="' + esc(t(m.favorite ? 'fav.remove' : 'fav.add')) + '" title="' + esc(t(m.favorite ? 'fav.remove' : 'fav.add')) + '">' + IC.star + '</button>' +
@@ -182,7 +195,7 @@
           (canPin ? '<button class="glass-pill pin-btn' + (m.pinned ? ' on' : '') + '" data-action="pin-media:' + m.id + '" aria-label="' + esc(t(m.pinned ? 'pin.mediaOff' : 'pin.media')) + '" title="' + esc(t(m.pinned ? 'pin.mediaOff' : 'pin.media')) + '">' + IC.pin + '</button>' : '') +
           disc + '<span class="cover-emoji">' + m.emoji + '</span>' +
           '<div class="cover-info"><h3>' + esc(m.title) + '</h3>' +
-            '<div class="cover-meta">' + R.avatar(m.aEmoji, m.aColor, 'xs', R.authorPhoto(m.author)) + ' ' + esc(m.author) + ' · ' + esc(t('timeShort.' + m.time)) + '</div>' +
+            '<div class="cover-meta">' + R.avatar(m.aEmoji, m.aColor, 'xs', R.isCloud() ? (m.aPhoto || '') : R.authorPhoto(m.author)) + ' ' + esc(m.author) + ' · ' + esc(t('timeShort.' + m.time)) + '</div>' +
           '</div>' +
         '</div></article>';
     }).join('');
@@ -213,7 +226,11 @@
       const cur = ui.id === m.id;
       const paused = cur && ui.paused;
       const speed = cur && ui.speed2x;
-      return '<article class="short ' + m.color + (paused ? ' paused' : '') + (speed ? ' speed2x' : '') + '" data-short="' + m.id + '">' +
+      const src = R.mediaUrl(m);
+      const shortMedia = !src ? '' : (m.kind === 'photo'
+        ? '<img class="short-media short-photo" src="' + esc(src) + '" alt="" loading="lazy" decoding="async">'
+        : '<video class="short-media short-vid" data-short-vid="' + esc(m.id) + '" src="' + esc(src) + '" muted playsinline loop preload="metadata"></video>');
+      return '<article class="short ' + m.color + (shortMedia ? ' has-media' : '') + (paused ? ' paused' : '') + (speed ? ' speed2x' : '') + '" data-short="' + m.id + '">' +
         '<span class="short-progress"><span style="--dur:' + (m.kind === 'video' ? 11 : 15) + 's"></span></span>' +
         (speed ? '<span class="speed-badge" aria-live="polite">×2</span>' : '') +
         '<div class="short-paused" aria-hidden="true">' +
@@ -221,6 +238,7 @@
           '<b>' + esc(t('shorts.paused')) + '</b>' +
           '<small>' + esc(t('shorts.resumeHint')) + '</small>' +
         '</div>' +
+        shortMedia +
         '<span class="short-disc"></span>' +
         '<span class="short-emoji">' + m.emoji + '</span>' +
         '<div class="short-rail">' +
@@ -231,7 +249,7 @@
           (tr ? '<span class="rail-disc ' + tr.color + '">' + tr.emoji + '</span>' : '') +
         '</div>' +
         '<div class="short-info">' +
-          '<span class="short-user">' + R.avatar(m.aEmoji, m.aColor, 'xs', R.authorPhoto(m.author)) + ' ' + esc(m.author) + ' <span class="badge-soft">' + esc(R.kindLabel(m.kind)) + '</span></span>' +
+          '<span class="short-user">' + R.avatar(m.aEmoji, m.aColor, 'xs', R.isCloud() ? (m.aPhoto || '') : R.authorPhoto(m.author)) + ' ' + esc(m.author) + ' <span class="badge-soft">' + esc(R.kindLabel(m.kind)) + '</span></span>' +
           '<h3>' + esc(m.title) + '</h3>' +
           (m.desc ? '<p class="short-desc">' + esc(m.desc) + '</p>' : '') +
           (tr ? '<span class="short-track">' + IC.music + ' ' + esc(tr.title) + ' · ' + esc(tr.author) + '</span>' : '') +
@@ -281,6 +299,7 @@
       featEl.innerHTML = '';
       listEl.innerHTML = '<div class="empty-state">' + esc(t('music.noTracks')) + '</div>';
       mpEl.innerHTML = '';
+      if (R.afterRenderMusic) R.afterRenderMusic(null);
       return;
     }
     if (R.player.currentId && !tracks.some((m) => m.id === R.player.currentId)) { R.player.currentId = null; R.player.playing = false; R.player.elapsed = 0; }
@@ -319,6 +338,7 @@
       '<div class="mp-progress"><span class="mp-time" id="mpTimeCur">' + fmtSec(el) + '</span>' +
       '<div class="mp-bar"><span id="mpBarFill" style="width:' + Math.round(el / dur * 100) + '%"></span></div>' +
       '<span class="mp-time total">' + fmtSec(dur) + '</span></div>';
+    if (R.afterRenderMusic) R.afterRenderMusic(cur);
   };
 
   R.updateMusicProgress = function () {
@@ -328,8 +348,10 @@
     const bar = document.getElementById('mpBarFill');
     const time = document.getElementById('mpTimeCur');
     if (!cur || !bar) return;
-    const dur = R.trackDur(cur.id);
-    const el = Math.min(R.player.elapsed, dur);
+    const audio = R.musicAudio;
+    const real = !!(audio && audio.dataset.mid === cur.id && isFinite(audio.duration) && audio.duration > 0);
+    const dur = real ? audio.duration : R.trackDur(cur.id);
+    const el = real ? audio.currentTime : Math.min(R.player.elapsed, dur);
     bar.style.width = Math.round(el / dur * 100) + '%';
     if (time) time.textContent = fmtSec(el);
   };
@@ -597,7 +619,7 @@
         '</div>';
     } else {
       footer = '<button class="btn btn-primary btn-block upload-btn" data-action="upload-publish"><span class="progress-fill"></span><span class="btn-label">' + esc(t('upload.publish')) + '</span></button>' +
-        '<p class="upload-note">☁️ ' + esc(t('upload.note')) + '</p>';
+        '<p class="upload-note">☁️ ' + esc(t(R.isCloud() ? 'cloud.uploadNote' : 'upload.note')) + '</p>';
     }
 
     el.innerHTML =
@@ -628,7 +650,7 @@
       .sort((a, b) => ((b.c.pinned ? 1 : 0) - (a.c.pinned ? 1 : 0)) || (a.idx - b.idx));
     const listHtml = m.comments.length
       ? ordered.map(({ c, idx }) => '<div class="comment-item' + (c.pinned ? ' pinned' : '') + '">' +
-          R.avatar(c.emoji, c.color, 'sm', c.name === u.name ? R.userPhoto() : '') +
+          R.avatar(c.emoji, c.color, 'sm', c.name === u.name ? R.userPhoto() : (R.isCloud() ? (c.photo || '') : '')) +
           '<div class="c-body"><div class="c-head"><b>' + esc(c.name) + '</b>' +
             (c.pinned ? '<span class="pin-tag">' + IC.pin + ' ' + esc(t('pin.pinned')) + '</span>' : '') +
             '<small>' + esc(t('time.' + c.time)) + '</small>' +
@@ -767,12 +789,12 @@
         '</div>' +
         '<div class="list-label">' + esc(t('labs.advLabel')) + '</div>' +
         '<div class="labs-card">' +
-          infoRow('☁️', t('labs.telegram'), t('labs.telegramSub')) +
+          infoRow('☁️', t(R.isCloud() ? 'cloud.storageTitle' : 'labs.telegram'), t(R.isCloud() ? 'cloud.storageSub' : 'labs.telegramSub')) +
           '<div class="labs-sep"></div>' +
           infoRow('🛠️', t('labs.diag'), t('labs.diagSub')) +
           '<div class="labs-diag">' +
-            kv(t('labs.diagBackend'), t('labs.diagBackendVal')) +
-            kv(t('labs.diagStorage'), t('labs.diagStorageVal')) +
+            kv(t('labs.diagBackend'), t(R.isCloud() ? 'cloud.diagBackendVal' : 'labs.diagBackendVal')) +
+            kv(t('labs.diagStorage'), t(R.isCloud() ? 'cloud.diagStorageVal' : 'labs.diagStorageVal')) +
             kv(t('labs.diagVersion'), t('labs.diagVersionVal')) +
           '</div>' +
         '</div>' +
@@ -782,9 +804,12 @@
   R.renderAboutSheet = function () {
     const el = document.getElementById('sheet-about');
     if (!el) return;
+    const cl = R.isCloud();
     const rows = [
-      ['version', 'versionVal'], ['owner', 'owner'], ['storage', 'storageVal'], ['host', 'hostVal'], ['backend', 'backendVal']
-    ].map((p) => '<div class="about-row"><span>' + esc(t('about.' + p[0])) + '</span><b>' + esc(t('about.' + p[1])) + '</b></div>').join('');
+      ['version', cl ? 'cloud.versionVal' : 'about.versionVal'], ['owner', 'owner'],
+      ['storage', cl ? 'cloud.storageVal' : 'about.storageVal'], ['host', 'hostVal'],
+      ['backend', cl ? 'cloud.backendVal' : 'about.backendVal']
+    ].map((p) => '<div class="about-row"><span>' + esc(t('about.' + p[0])) + '</span><b>' + esc(t(p[1].indexOf('.') >= 0 ? p[1] : 'about.' + p[1])) + '</b></div>').join('');
     el.innerHTML =
       '<div class="sheet-grip"></div>' +
       '<div class="sheet-head"><h3>' + esc(t('about.title')) + '</h3><button class="sheet-close" data-close-sheet>✕</button></div>' +
@@ -792,7 +817,7 @@
         '<div class="lockup mini" style="margin:2px 0 12px"><span class="logo md"><svg viewBox="0 0 24 24"><path d="M8.6 5.6v12.8a1.2 1.2 0 0 0 1.84 1.02l10.2-6.4a1.2 1.2 0 0 0 0-2.04L10.44 4.58A1.2 1.2 0 0 0 8.6 5.6z"/></svg></span></div>' +
         '<p class="sheet-lead" style="text-align:center">' + esc(t('about.lead')) + '</p>' +
         '<div class="card-list" style="padding:2px 14px">' + rows + '</div>' +
-        '<p class="hint" style="text-align:center">' + esc(t('about.note')) + '</p>' +
+        '<p class="hint" style="text-align:center">' + esc(t(cl ? 'cloud.aboutNote' : 'about.note')) + '</p>' +
       '</div>';
   };
 
@@ -891,20 +916,30 @@
       dlBtn.setAttribute('aria-label', t(off ? 'viewer.downloadOff' : 'viewer.download'));
     }
     const u = C.state.user;
+    const commentsOff = g.commentsEnabled === false;
     const list = m.comments.slice().sort((a, b) => ((b.pinned ? 1 : 0) - (a.pinned ? 1 : 0))).slice(0, 3);
-    const cHtml = m.comments.length
-      ? list.map((c) => '<div class="v-comment' + (c.pinned ? ' pinned' : '') + '">' + R.avatar(c.emoji, c.color, 'sm', c.name === u.name ? R.userPhoto() : '') +
+    const cHtml = commentsOff
+      ? '<div class="v-empty">' + esc(t('viewer.commentsDisabled')) + '</div>'
+      : (m.comments.length
+        ? list.map((c) => '<div class="v-comment' + (c.pinned ? ' pinned' : '') + '">' + R.avatar(c.emoji, c.color, 'sm', c.name === u.name ? R.userPhoto() : (R.isCloud() ? (c.photo || '') : '')) +
           '<div class="v-comment-txt"><b>' + esc(c.name) + (c.pinned ? ' <span class="pin-tag">' + IC.pin + ' ' + esc(t('pin.pinned')) + '</span>' : '') + '</b><span>' + esc(c.text) + '</span><small>' + esc(t('time.' + c.time)) + '</small></div></div>').join('')
-      : '<div class="v-empty">' + esc(g.commentsEnabled === false ? t('viewer.commentsDisabled') : t('viewer.noComments')) + '</div>';
+      : '<div class="v-empty">' + esc(t('viewer.noComments')) + '</div>');
     const canPin = R.canPin(g);
+    const vSrc = R.mediaUrl(m, false);
+    const vMedia = !vSrc ? '' : (m.kind === 'photo'
+      ? '<img class="viewer-img" src="' + esc(vSrc) + '" alt="' + esc(m.title) + '" decoding="async">'
+      : m.kind === 'video'
+        ? '<video class="viewer-vid" src="' + esc(vSrc) + '" controls playsinline preload="metadata"></video>'
+        : '<audio class="viewer-audio" id="viewerAudio" src="' + esc(vSrc) + '" controls preload="metadata"></audio>');
     body.innerHTML =
-      '<div class="viewer-cover cover ' + m.color + '">' +
-        (m.kind === 'music' ? '<span class="disc"></span>' : '') +
+      '<div class="viewer-cover cover ' + m.color + (vMedia ? ' has-media' : '') + '">' +
+        vMedia +
+        (m.kind === 'music' && !vMedia ? '<span class="disc"></span>' : '') +
         (m.pinned ? '<span class="glass-pill pin-pill viewer-pin-pill">' + IC.pin + ' ' + esc(t('pin.pinned')) + '</span>' : '') +
-        '<span class="cover-emoji">' + m.emoji + '</span>' +
+        (vMedia ? '' : '<span class="cover-emoji">' + m.emoji + '</span>') +
       '</div>' +
       '<div class="viewer-title-row"><h2 class="viewer-title">' + esc(m.title) + '</h2></div>' +
-      '<div class="viewer-meta">' + R.avatar(m.aEmoji, m.aColor, 'xs', m.author === u.name ? R.userPhoto() : '') + ' ' + esc(m.author) + ' · ' + esc(t('time.' + m.time)) + ' · ' + IC.heart + ' ' + m.likes + '</div>' +
+      '<div class="viewer-meta">' + R.avatar(m.aEmoji, m.aColor, 'xs', m.author === u.name ? R.userPhoto() : (R.isCloud() ? (m.aPhoto || '') : '')) + ' ' + esc(m.author) + ' · ' + esc(t('time.' + m.time)) + ' · ' + IC.heart + ' ' + m.likes + '</div>' +
       (m.desc ? '<p class="viewer-desc">' + esc(m.desc) + '</p>' : '') +
       '<div class="viewer-tools">' +
         '<button class="v-pin-toggle v-fav-toggle' + (m.favorite ? ' on' : '') + '" data-action="fav-media:' + m.id + '" aria-pressed="' + (m.favorite ? 'true' : 'false') + '" aria-label="' + esc(t(m.favorite ? 'fav.remove' : 'fav.add')) + '" title="' + esc(t(m.favorite ? 'fav.remove' : 'fav.add')) + '">' + IC.star + '<span>' + esc(t('fav.btn')) + '</span></button>' +

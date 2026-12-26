@@ -313,5 +313,24 @@ window.COMUT_I18N.en = {
     chip: "Favorites", btn: "Favorite",
     noneTitle: "No favorites yet",
     noneSub: "Tap the star on a media item to find it here."
+  },
+
+  cloud: {
+    offline: "Server unreachable. Check your connection.",
+    error: "Something went wrong. Please try again.",
+    rate: "Too many attempts. Please wait a moment.",
+    expired: "Session expired. Please sign in again.",
+    photoBig: "Photo too large for the avatar (2 MB max).",
+    checkNow: "Check if I'm approved",
+    pendingStill: "Your request is still waiting for approval.",
+    uploadNote: "Your media is sent to your Comut server and stays private in your group.",
+    storageTitle: "Comut storage",
+    storageSub: "Media is stored on your own server, in a private folder per group.",
+    diagBackendVal: "Comut server (connected)",
+    diagStorageVal: "Comut server (self-hosted)",
+    versionVal: "1.0 · beta",
+    storageVal: "Comut server (self-hosted)",
+    backendVal: "Comut server · accounts, groups, media",
+    aboutNote: "Connected to the Comut backend: your data is real and synced with the server."
   }
 };

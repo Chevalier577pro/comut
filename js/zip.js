@@ -201,5 +201,49 @@
     return out.buffer;
   }
 
-  window.ComutZip = { parse, demoZip };
+  /* ---------- Extraction d'une entrée (envoi cloud des fichiers du ZIP) ---------- */
+  async function extract(buffer, entryPath) {
+    const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const len = bytes.byteLength;
+    if (len < 22) throw new Error('zip-error');
+    let eocd = -1;
+    const min = Math.max(0, len - 65557);
+    for (let i = len - 22; i >= min; i--) if (u32(view, i) === SIG_EOCD) { eocd = i; break; }
+    if (eocd < 0) throw new Error('zip-error');
+    let dirSize = u32(view, eocd + 12);
+    let dirOff = u32(view, eocd + 16);
+    if (dirOff === 0xFFFFFFFF || dirSize === 0xFFFFFFFF || dirOff + dirSize > len) throw new Error('zip-error');
+    let p = dirOff, guard = 0;
+    while (p + 46 <= dirOff + dirSize && guard < 5000) {
+      guard++;
+      if (u32(view, p) !== SIG_CENTRAL) break;
+      const method = u16(view, p + 10);
+      const compSize = u32(view, p + 20);
+      const nameLen = u16(view, p + 28);
+      const extraLen = u16(view, p + 30);
+      const commentLen = u16(view, p + 32);
+      const localOff = u32(view, p + 42);
+      let name = decodeName(bytes.subarray(p + 46, p + 46 + nameLen)).replace(/\\/g, '/');
+      p += 46 + nameLen + extraLen + commentLen;
+      if (name !== entryPath) continue;
+      if (localOff + 30 > len || u32(view, localOff) !== SIG_LOCAL) throw new Error('zip-error');
+      const lNameLen = u16(view, localOff + 26);
+      const lExtraLen = u16(view, localOff + 28);
+      const start = localOff + 30 + lNameLen + lExtraLen;
+      const end = start + compSize;
+      if (end > len) throw new Error('zip-error');
+      const data = bytes.subarray(start, end);
+      if (method === 0) return new Blob([data]);
+      if (method === 8 && typeof DecompressionStream !== 'undefined') {
+        const ds = new DecompressionStream('deflate-raw');
+        const ab = await new Response(new Blob([data]).stream().pipeThrough(ds)).arrayBuffer();
+        return new Blob([ab]);
+      }
+      throw new Error('zip-method');
+    }
+    return null;
+  }
+
+  window.ComutZip = { parse, demoZip, extract };
 })();

@@ -1,6 +1,11 @@
-# Comut — prototype du site (V1 bêta)
+# Comut — prototype du site (V1 bêta) + backend
 
 Prototype interactif (HTML / CSS / JS, sans build ni dépendance) pour prévisualiser le futur site **Comut** : partage de photos, vidéos, musiques et archives dans des groupes privés.
+
+Deux modes de fonctionnement :
+
+- **Mode démo** (par défaut sans backend) : tout est simulé dans le navigateur (`localStorage`), aucune donnée ne quitte l'appareil.
+- **Mode cloud** (backend Node.js fourni dans `server/`) : comptes, groupes, médias, commentaires, likes, favoris, réglages owner et photos de profil sont réellement stockés et servis par le serveur. Le front bascule automatiquement en mode cloud quand il est servi par le backend, ou via `js/config.js` / `?api=`.
 
 ## Ouvrir le prototype
 
@@ -24,9 +29,22 @@ Astuce : on peut aussi ouvrir un écran précis avec l'ancre : `#onb-lang`, `#tu
 - **Épinglage et favoris** : médias (grille ou lecteur) et commentaires (feuille commentaires) épinglables par l'owner et les admins ayant la permission « médias » ; les éléments épinglés passent en premier. Un seul message texte épinglé par groupe, affiché en haut de l'onglet Médias. Dans le lecteur, les boutons « Favori » et « Épingler le média » sont alignés dans une rangée d'outils sous la description. Le favori est un état de démo par média (comme les likes), stocké localement.
 - **Thèmes** : 9 thèmes (Clair par défaut) + thème sombre automatique en mode économie de batterie (simulable dans l'onglet Thèmes ou via la batterie réelle si le navigateur l'expose), forçage manuel du sombre.
 - **Expérimental / avancé** : économie de données, cache hors-ligne, réduction des animations, vider le cache, infos Telegram, diagnostic.
-- **Stockage** : le concept prévoit Telegram (gratuit, illimité, 2 Go/fichier) — aucune donnée n'est réellement envoyée ici.
+- **Stockage** : en mode démo, le concept prévoit Telegram (gratuit, illimité, 2 Go/fichier) — aucune donnée n'est réellement envoyée. En mode cloud, les fichiers sont stockés sur votre propre serveur Comut (disque local ou volume persistant de l'hébergeur).
 
 L'état de la démo est conservé dans le `localStorage` (clé `comut-demo-v1`) ; le bouton « Réinitialiser la démo » remet tout à zéro. La photo de profil est stockée localement sous forme de data URL.
+
+## Mode cloud (backend réel)
+
+Quand le backend est détecté, le bandeau « démo » et le panneau « Aperçu interactif » disparaissent et l'application utilise l'API `/api/*` :
+
+- **Comptes** : inscription / connexion (pseudo 3–24 caractères, mot de passe ≥ 8 caractères haché avec scrypt), session par jeton `Bearer` stocké à part (`localStorage.comut-cloud-token`), déconnexion, session expirée → retour à l'écran de connexion.
+- **Groupes** : création (code `XXXX-XXXXX`), rejoindre avec un code (approbation owner ou entrée directe selon le réglage), demandes en attente, annulation, approbation/refus, quitter, supprimer (owner).
+- **Médias** : envoi réel de photos, vidéos, musiques et archives ZIP (l'archive est lue dans le navigateur puis chaque média est envoyé), stockage dans `DATA_DIR/media/<groupe>/<média>.<ext>`, lecture en streaming (Range supporté pour les vidéos/audios), téléchargement `?dl=1`, protection des fichiers par clé HMAC et jeton de session.
+- **Social** : likes, favoris, commentaires, nombre de partages, épinglage des médias et commentaires (owner ou admin avec permission `media`), message épinglé du groupe, avatars photo visibles sur les médias et commentaires.
+- **Panneau owner** : demandes, membres (promouvoir admin, sourdine, exclure), permissions des admins (`members`, `media`, `group`), réglages du groupe (partage des Shorts, téléchargement, commentaires, approbation des nouveaux membres), régénération du code d'invitation. Les réglages sont appliqués côté serveur.
+- **Profil** : pseudo, emoji/couleur ou photo (data URL redimensionnée, envoyée et stockée dans `DATA_DIR/avatars/`), bio, statut, langue. Les préférences d'affichage (thème, animations, etc.) restent locales au navigateur.
+- **Langues** : les messages d'erreur de l'API sont localisés (FR/EN/ES/DE) via l'en-tête `X-Lang`.
+- **Robustesse** : base `DATA_DIR/db.json` écrite de façon atomique, limitation de débit (connexion, inscription, upload, API), validation des types de fichiers (magic bytes), CORS configurable, en-têtes de sécurité de base, aucune dépendance npm.
 
 ## Structure
 
@@ -39,15 +57,90 @@ css/tokens.css          reset, cadre téléphone, variables des thèmes
 css/ui.css              composants (boutons, champs, overlays, feuilles, toasts…)
 css/screens.css         onboarding, groupes, médias, shorts, musique
 css/screens2.css        compte, thèmes, panneau owner, lecteur, feuilles
-css/v1.css              surcouche V1 bêta (animations, drapeau, profil, groupes, labo, ZIP, épingles, Shorts, lecteur docké)
+css/v1.css              surcouche V1 bêta (animations, drapeau, profil, groupes, labo, ZIP, épingles, Shorts, lecteur docké, mode cloud)
 js/i18n-fr|en|es|de.js  traductions (le contenu des utilisateurs reste en français)
 js/core.js              état, persistance, thèmes, batterie, utilitaires
+js/config.js            configuration du front (URL du backend, vide = auto / démo)
+js/cloud.js             adaptateur du mode cloud (santé, auth, API, snapshot serveur, polling)
 js/zip.js               lecture d'archives ZIP + archive de démo (window.ComutZip)
-js/render.js            rendu des écrans et des feuilles
+js/render.js            rendu des écrans et des feuilles (médias cloud, covers, viewer)
 js/owner.js             panneau owner
-js/main.js              navigation et logique de la démo
+js/main.js              navigation et logique de l'application
+server/index.js         serveur HTTP : API /api/*, CORS, fichiers statiques du front
+server/api.js           routes REST (auth, groupes, médias, commentaires, profil…)
+server/views.js         snapshots serveur (vue complète par utilisateur)
+server/store.js         base JSON atomique + fichiers médias/avatars
+server/util.js          helpers HTTP, validation, rate limiting, messages localisés
+server/.env.example     variables d'environnement (toutes optionnelles)
+tests/api.test.js       39 tests d'intégration du backend (node tests/api.test.js)
+package.json            scripts npm (start, test)
+Dockerfile              image du backend (Node 22 Alpine, volume /data)
+render.yaml             blueprint Render.com (service web + disque persistant option)
 ```
 
-## Mettre en ligne (GitHub Pages)
+## Mettre en ligne le front (GitHub Pages)
 
-Pousser le dossier tel quel dans un dépôt, puis activer GitHub Pages (branche `main`, racine). Le site fonctionne sans configuration ; en HTTPS le service worker s'active et l'installation PWA devient possible (bouton « Installer l'application » dans Compte).
+Pousser le dossier tel quel dans un dépôt, puis activer GitHub Pages (branche `main`, racine). Sans configuration, le site fonctionne en **mode démo** (aucune donnée envoyée) ; en HTTPS le service worker s'active et l'installation PWA devient possible (bouton « Installer l'application » dans Compte).
+
+Pour brancher le front GitHub Pages sur un backend Comut distant, renseignez son URL dans `js/config.js` :
+
+```js
+window.COMUT_API = 'https://mon-comut.onrender.com';
+```
+
+… ou testez ponctuellement avec `https://chevalier577pro.github.io/comut/?api=https://mon-comut.onrender.com` (`?api=demo` force le mode démo). Côté backend, autorisez l'origine du front dans `ALLOW_ORIGINS` (ex. `https://chevalier577pro.github.io`).
+
+## Lancer le backend
+
+Prérequis : Node.js 18+ (22 recommandé). Aucune dépendance à installer.
+
+```bash
+npm start                       # démarre sur http://localhost:8787 (front + API)
+PORT=9000 npm start             # autre port
+npm test                        # 39 tests d'intégration du backend
+```
+
+Le serveur sert alors **le front et l'API sur la même origine** : ouvrir `http://localhost:8787`, le mode cloud est détecté automatiquement (`/api/health` → `{ ok: true, service: "comut" }`). Les données sont créées dans `server/data/` par défaut (`db.json`, `secret.txt`, `media/`, `avatars/`).
+
+Variables d'environnement (voir `server/.env.example`, toutes optionnelles) :
+
+| Variable | Défaut | Rôle |
+| --- | --- | --- |
+| `PORT` / `HOST` | `8787` / `0.0.0.0` | écoute HTTP |
+| `DATA_DIR` | `server/data` | dossier des données (volume persistant en production) |
+| `MAX_UPLOAD_MB` | `2048` | taille maximale d'un fichier (2 Go, concept Telegram) |
+| `MAX_AVATAR_MB` | `1.5` | taille maximale d'une photo de profil (data URL décodée) |
+| `SESSION_DAYS` | `30` | durée de validité d'une session |
+| `ALLOW_ORIGINS` | `*` | origines CORS autorisées, séparées par des virgules |
+| `TRUST_PROXY` | `0` | `1` derrière Render/Railway/Nginx (lit `X-Forwarded-For`) |
+| `SERVE_CLIENT` | `1` | `0` pour servir uniquement l'API |
+| `LOG` | `1` | journal minimal des requêtes API |
+| `PUBLIC_URL` | vide | URL publique du backend (information) |
+
+Avec Node ≥ 20.6, vous pouvez aussi mettre ces variables dans `server/.env` puis lancer `node --env-file=server/.env server/index.js`.
+
+### Docker
+
+```bash
+docker build -t comut .
+docker run -d -p 8787:8787 -v comut_data:/data --name comut comut
+```
+
+L'image expose le port `8787`, sert le front et l'API, et attend un volume sur `/data` pour conserver les données.
+
+### Héberger le backend (Render, Railway, Fly.io, VPS…)
+
+Le backend est un simple processus Node sans dépendance ; n'importe quel hébergeur Node/Docker convient. Avec **Render.com** :
+
+1. Pousser ce dépôt sur GitHub, puis dans Render : **New → Blueprint** et sélectionner le dépôt (le fichier `render.yaml` est détecté).
+2. Ajouter un **disque persistant** monté sur `/data` (obligatoire en production : sans disque, le système de fichiers est éphémère et les données sont perdues à chaque redéploiement).
+3. Renseigner `ALLOW_ORIGINS` avec l'origine exacte de votre front (ex. `https://chevalier577pro.github.io`) et `PUBLIC_URL` avec l'URL Render du service.
+4. Une fois le service en ligne, vérifier `https://<service>.onrender.com/api/health`, puis reporter cette URL dans `js/config.js` du front (ou ouvrir le front avec `?api=…`).
+
+> **Important** : le backend n'est pas déployé automatiquement — il doit être hébergé quelque part (compte Render/Railway/Fly/VPS ou machine personnelle exposée). Tant qu'il n'est pas hébergé, le site GitHub Pages reste en mode démo.
+
+### Sécurité et sauvegardes
+
+- Les mots de passe sont hachés (scrypt + sel), les jetons de session ne sont stockés que hachés côté serveur, les fichiers médias sont protégés par clé HMAC et nécessitent une session.
+- `DATA_DIR` contient toutes les données : sauvegardez ce dossier (en particulier `db.json`, `secret.txt`, `media/`, `avatars/`). Ne publiez jamais `server/data/` ni `server/.env` (déjà ignorés par `.gitignore` et `.dockerignore`).
+- En production, placez le backend derrière HTTPS (Render/Railway/Fly le font automatiquement ; sur un VPS, utilisez Nginx/Caddy en reverse proxy avec `TRUST_PROXY=1`).

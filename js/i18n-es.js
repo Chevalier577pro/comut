@@ -313,5 +313,24 @@ window.COMUT_I18N.es = {
     chip: "Favoritos", btn: "Favorito",
     noneTitle: "Aún no hay favoritos",
     noneSub: "Toca la estrella de un medio para encontrarlo aquí."
+  },
+
+  cloud: {
+    offline: "Servidor inaccesible. Comprueba tu conexión.",
+    error: "Ha ocurrido un error. Inténtalo de nuevo.",
+    rate: "Demasiados intentos. Espera un momento.",
+    expired: "Sesión caducada. Vuelve a iniciar sesión.",
+    photoBig: "Foto demasiado grande para el avatar (2 MB máx.).",
+    checkNow: "Comprobar si me han aceptado",
+    pendingStill: "Tu solicitud sigue pendiente de aprobación.",
+    uploadNote: "Tus medios se envían a tu servidor Comut y siguen siendo privados en tu grupo.",
+    storageTitle: "Almacenamiento Comut",
+    storageSub: "Los medios se guardan en tu propio servidor, en una carpeta privada por grupo.",
+    diagBackendVal: "Servidor Comut (conectado)",
+    diagStorageVal: "Servidor Comut (autoalojado)",
+    versionVal: "1.0 · beta",
+    storageVal: "Servidor Comut (autoalojado)",
+    backendVal: "Servidor Comut · cuentas, grupos, medios",
+    aboutNote: "Conectado al backend Comut: tus datos son reales y se sincronizan con el servidor."
   }
 };

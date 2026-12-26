@@ -313,5 +313,24 @@ window.COMUT_I18N.de = {
     chip: "Favoriten", btn: "Favorit",
     noneTitle: "Noch keine Favoriten",
     noneSub: "Tippe auf den Stern eines Mediums, um es hier zu finden."
+  },
+
+  cloud: {
+    offline: "Server nicht erreichbar. Prüfe deine Verbindung.",
+    error: "Ein Fehler ist aufgetreten. Bitte erneut versuchen.",
+    rate: "Zu viele Versuche. Bitte kurz warten.",
+    expired: "Sitzung abgelaufen. Bitte erneut anmelden.",
+    photoBig: "Foto zu groß für den Avatar (max. 2 MB).",
+    checkNow: "Prüfen, ob ich angenommen bin",
+    pendingStill: "Deine Anfrage wartet noch auf Freigabe.",
+    uploadNote: "Deine Medien werden an deinen Comut-Server gesendet und bleiben in deiner Gruppe privat.",
+    storageTitle: "Comut-Speicher",
+    storageSub: "Medien werden auf deinem eigenen Server gespeichert, in einem privaten Ordner pro Gruppe.",
+    diagBackendVal: "Comut-Server (verbunden)",
+    diagStorageVal: "Comut-Server (selbst gehostet)",
+    versionVal: "1.0 · Beta",
+    storageVal: "Comut-Server (selbst gehostet)",
+    backendVal: "Comut-Server · Konten, Gruppen, Medien",
+    aboutNote: "Mit dem Comut-Backend verbunden: Deine Daten sind echt und werden mit dem Server synchronisiert."
   }
 };
